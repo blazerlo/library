@@ -3607,65 +3607,64 @@ function WindowMt:SelectTab(tab)
 end
 
 function WindowMt:Toggle()
+    -- Видимость меняется ВСЕГДА, даже если побочные эффекты (Tween, курсор,
+    -- камера) бросили ошибку. Раньше любая из этих операций могла прервать
+    -- функцию до `Main.Visible = false`, и меню оставалось открытым.
     self.Open = not self.Open
     Library.UIVisible = self.Open
-    if Library.ActivePicker then
-        Library.ActivePicker:Close()
-    end
-    if Library.ActiveSettings then
-        Library.ActiveSettings:SetOpen(false)
-    end
-    if Library.ActiveDropdown then
-        Library.ActiveDropdown:Close()
-    end
-    if self.Open then
-        Library._prevMouseIcon = UserInputService.MouseIconEnabled
-        UserInputService.MouseIconEnabled = false
+    local show = self.Open
 
-        pcall(function()
-            Library._prevMouseBehavior = UserInputService.MouseBehavior
-            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-            if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+    pcall(function()
+        if Library.ActivePicker then Library.ActivePicker:Close() end
+        if Library.ActiveSettings then Library.ActiveSettings:SetOpen(false) end
+        if Library.ActiveDropdown then Library.ActiveDropdown:Close() end
+    end)
+
+    pcall(function()
+        if show then
+            Library._prevMouseIcon = UserInputService.MouseIconEnabled
+            UserInputService.MouseIconEnabled = false
+            pcall(function()
+                Library._prevMouseBehavior = UserInputService.MouseBehavior
                 UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-            end
-
+                if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                end
+            end)
             pcall(function()
                 local m = UserInputService:GetMouseLocation()
                 Library._cursorPos = Vector2.new(m.X, m.Y)
                 if Library.Cursor then Library.Cursor.Position = UDim2.fromOffset(m.X - 18, m.Y - 18) end
             end)
-        end)
+        else
+            UserInputService.MouseIconEnabled = Library._prevMouseIcon ~= false
+            pcall(function()
+                if Library._prevMouseBehavior ~= nil then
+                    UserInputService.MouseBehavior = Library._prevMouseBehavior
+                else
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                end
+            end)
+        end
+    end)
 
-        pcall(function()
-            local camCtrl = getgenv and getgenv()._FortunaCameraController
-            if camCtrl and type(camCtrl.setForceLockOverride) == "function" then
-                pcall(camCtrl.setForceLockOverride, "Fortuna.VIP", true)
-            elseif camCtrl and type(camCtrl.SetForceLockOverride) == "function" then
-                pcall(function() camCtrl:SetForceLockOverride("Fortuna.VIP", true) end)
-            end
-        end)
-        self.Main.Visible = true
-        self.Scale.Scale = 0.97
-        Tween(self.Scale, { Scale = 1 }, 0.12)
-    else
-        UserInputService.MouseIconEnabled = Library._prevMouseIcon ~= false
-        pcall(function()
+    pcall(function()
+        local camCtrl = getgenv and getgenv()._FortunaCameraController
+        if camCtrl and type(camCtrl.setForceLockOverride) == "function" then
+            pcall(camCtrl.setForceLockOverride, "Fortuna.VIP", show)
+        elseif camCtrl and type(camCtrl.SetForceLockOverride) == "function" then
+            pcall(function() camCtrl:SetForceLockOverride("Fortuna.VIP", show) end)
+        end
+    end)
 
-            local camCtrl = getgenv and getgenv()._FortunaCameraController
-            if camCtrl and type(camCtrl.setForceLockOverride) == "function" then
-                pcall(camCtrl.setForceLockOverride, "Fortuna.VIP", false)
-            elseif camCtrl and type(camCtrl.SetForceLockOverride) == "function" then
-                pcall(function() camCtrl:SetForceLockOverride("Fortuna.VIP", false) end)
-            end
-        end)
+    -- Главное: это выполняется вне pcall и не может быть пропущено.
+    if self.Main then self.Main.Visible = show end
+
+    if show then
         pcall(function()
-            if Library._prevMouseBehavior ~= nil then
-                UserInputService.MouseBehavior = Library._prevMouseBehavior
-            else
-                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-            end
+            if self.Scale then self.Scale.Scale = 0.97 end
+            if self.Scale then Tween(self.Scale, { Scale = 1 }, 0.12) end
         end)
-        self.Main.Visible = false
     end
 end
 
@@ -4630,10 +4629,14 @@ function Library:CreateWindow(cfg)
     Window.CfgValue = CfgValue
 
     UserInputService.InputBegan:Connect(function(input, gpe)
-        if gpe then return end
+        -- Клавишу меню обрабатываем ДАЖЕ если движок пометил ввод как
+        -- "processed" (gpe=true) — иначе в некоторых executor'ах Shift
+        -- съедается движком и меню не закрывается.
         if input.KeyCode == toggleKey then
             Window:Toggle()
+            return
         end
+        if gpe then return end
     end)
 
     return Window
