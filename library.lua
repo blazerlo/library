@@ -4629,10 +4629,13 @@ function Library:CreateWindow(cfg)
     Window.CfgValue = CfgValue
 
     UserInputService.InputBegan:Connect(function(input, gpe)
+        -- Клавишу можно менять из настроек: Script пишет выбранный KeyCode
+        -- в __FortunaMenuKey. falling back to ToggleKey из CreateWindow.
+        local menuKey = (getgenv and getgenv().__FortunaMenuKey) or toggleKey
         -- Клавишу меню обрабатываем ДАЖЕ если движок пометил ввод как
         -- "processed" (gpe=true) — иначе в некоторых executor'ах Shift
         -- съедается движком и меню не закрывается.
-        if input.KeyCode == toggleKey then
+        if menuKey and input.KeyCode == menuKey then
             Window:Toggle()
             return
         end
