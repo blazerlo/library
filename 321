@@ -2190,7 +2190,7 @@ function Library:Section(params)
     return setmetatable(Section, Library)
 end
 
-local function Reflow()
+Reflow = function()
     for _, win in ipairs(Library.Windows) do
         local pageHeight = 0
         local tabWidth = math.max(420, 102 + (win.TabX or 102) + 20)
