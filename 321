@@ -1,14 +1,12 @@
 --[[
     ayanami.ray
-    UI Library v2.2
+    UI Library v2.3
 
-    Content Based AutoSize
-    Dynamic Sections
-    Independent Columns
-    Responsive Window
+    Custom ayanami.pixel font
+    Content based section autosizing
+    Independent scrolling columns
+    Responsive window
 ]]
-
---// Services
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -16,17 +14,17 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
 local TextService = game:GetService("TextService")
+local AssetService = game:GetService("AssetService")
 
 local Player = Players.LocalPlayer
 
 local RGB = Color3.fromRGB
-local Offset = UDim2.fromOffset
-local V2 = Vector2.new
-
---// Library
+local O = UDim2.fromOffset
+local V = Vector2.new
+local U = UDim2.new
 
 local Library = {
-    Version = "2.2",
+    Version = "2.3",
 
     Flags = {},
     SetFlags = {},
@@ -44,23 +42,32 @@ local Library = {
     UnloadCallbacks = {},
     Notifications = {},
 
-    UIVisible = true,
     Destroyed = false,
+    UIVisible = true,
 
     MenuKey = Enum.KeyCode.Insert,
 
     Settings = {
-        Width = 630,
-        Height = 445,
+        Width = 720,
+        Height = 490,
 
         Font = Enum.Font.SourceSansBold,
         TextSize = 14,
 
+        PixelFont = true,
+        PixelBold = true,
+        PixelOutline = true,
+        PixelLowercase = true,
+
+        PixelSize = 2,
+        PixelSpacing = 2,
+        PixelSpaceWidth = 5,
+
         Section = {
             AutoSize = true,
-            MinHeight = 40,
+            MinHeight = 42,
 
-            HeaderHeight = 22,
+            HeaderHeight = 24,
 
             PaddingTop = 7,
             PaddingBottom = 7,
@@ -74,46 +81,49 @@ local Library = {
 
     Animation = {
         Enabled = true,
-        Time = 0.16,
-
-        Style = Enum.EasingStyle.Quad,
-        Direction = Enum.EasingDirection.Out
+        Time = 0.16
     },
 
     Theme = {
-        Main = RGB(5, 5, 6),
-        Background = RGB(7, 7, 8),
+        Main = RGB(10, 11, 14),
+        Background = RGB(15, 16, 20),
 
-        Section = RGB(8, 8, 9),
-        Header = RGB(13, 13, 15),
+        Section = RGB(16, 17, 21),
+        Header = RGB(20, 21, 26),
 
-        Black = RGB(2, 2, 3),
-        Border = RGB(27, 27, 30),
+        Black = RGB(3, 3, 4),
+        Border = RGB(35, 37, 45),
 
-        Text = RGB(240, 240, 244),
-        Gray = RGB(94, 94, 101),
-        Secondary = RGB(148, 148, 157),
+        Text = RGB(245, 245, 245),
+        Gray = RGB(145, 145, 151),
+        Secondary = RGB(175, 175, 183),
 
         Accent = RGB(172, 146, 230),
 
-        Checkbox = RGB(27, 27, 30),
-        Slider = RGB(24, 24, 27),
+        Checkbox = RGB(34, 35, 41),
+        Slider = RGB(31, 32, 38),
 
-        DropdownTop = RGB(27, 27, 29),
-        DropdownBottom = RGB(15, 15, 17),
+        DropdownTop = RGB(34, 35, 41),
+        DropdownBottom = RGB(22, 23, 28),
 
-        DropdownBackground = RGB(13, 13, 15),
-        DropdownBorder = RGB(3, 3, 4),
+        DropdownBackground = RGB(17, 18, 23),
+        DropdownSelected = RGB(40, 37, 49),
+        DropdownHover = RGB(30, 31, 38),
 
-        DropdownSelected = RGB(32, 30, 38),
-        DropdownHover = RGB(23, 23, 27),
-
-        DropdownText = RGB(240, 240, 243),
-        DropdownDisabled = RGB(95, 95, 102)
+        DropdownText = RGB(240, 240, 245)
     }
 }
 
 Library.__index = Library
+
+local Settings = Library.Settings
+local Theme = Library.Theme
+
+local Screen
+local Popup
+local PopupTarget
+local Dragging
+local Listening
 
 local ThemeObjects = setmetatable({}, {
     __mode = "k"
@@ -123,18 +133,9 @@ local AccentGradients = setmetatable({}, {
     __mode = "k"
 })
 
-local Screen
-local Popup
-local PopupTarget
-local PopupCleanup
-local Dragging
-local Listening
-
-local Counter = 0
-
 --// Utility
 
-local function SafeCall(callback, ...)
+local function Safe(callback, ...)
     if type(callback) ~= "function" then
         return
     end
@@ -149,23 +150,16 @@ local function SafeCall(callback, ...)
     return result
 end
 
-function Library:SafeCall(callback, ...)
-    return SafeCall(callback, ...)
+function Library:SafeCall(...)
+    return Safe(...)
 end
 
 function Library:Connect(signal, callback)
     local connection = signal:Connect(callback)
 
-    Library.Connections[connection] = true
+    table.insert(Library.Connections, connection)
 
     return connection
-end
-
-local function Disconnect(connection)
-    if connection then
-        connection:Disconnect()
-        Library.Connections[connection] = nil
-    end
 end
 
 function Library:OnUnload(callback)
@@ -192,14 +186,21 @@ local function New(class, properties, parent)
     return object
 end
 
-function Library:Create(class, properties, parent)
-    return New(class, properties, parent)
+function Library:Create(...)
+    return New(...)
+end
+
+local function Viewport()
+    local camera = workspace.CurrentCamera
+
+    return camera and camera.ViewportSize
+        or V(1280, 720)
 end
 
 local function Tween(object, properties, duration)
     if not Library.Animation.Enabled then
-        for key, value in pairs(properties) do
-            object[key] = value
+        for property, value in pairs(properties) do
+            object[property] = value
         end
 
         return
@@ -210,8 +211,8 @@ local function Tween(object, properties, duration)
 
         TweenInfo.new(
             duration or Library.Animation.Time,
-            Library.Animation.Style,
-            Library.Animation.Direction
+            Enum.EasingStyle.Quad,
+            Enum.EasingDirection.Out
         ),
 
         properties
@@ -226,23 +227,692 @@ function Library:Tween(...)
     return Tween(...)
 end
 
-local function Viewport()
-    local camera = workspace.CurrentCamera
+--// =====================================================
+--// AYANAMI.PIXEL
+--// =====================================================
 
-    return camera and camera.ViewportSize
-        or V2(1280, 720)
+local Pixel = {
+    Name = "ayanami.pixel",
+
+    Enabled = false,
+
+    Metrics = {},
+
+    Renderers = setmetatable({}, {
+        __mode = "k"
+    })
+}
+
+Library.PixelFont = Pixel
+
+-- Each hexadecimal pair represents a vertical
+-- column of seven pixels.
+
+local Glyphs = {
+    -- Lowercase
+
+    a = "2054545478",
+    b = "7F48444438",
+    c = "3844444420",
+    d = "384444487F",
+    e = "3854545418",
+    f = "087E090102",
+    g = "0C5252523E",
+    h = "7F08040478",
+    i = "7D",
+    j = "2040403D",
+    k = "7F102844",
+    l = "3F40",
+    m = "7C040478040478",
+    n = "7C08040478",
+    o = "3844444438",
+    p = "7E1212120C",
+    q = "0C1212147E",
+    r = "7C080404",
+    s = "4854545420",
+    t = "043F4440",
+    u = "3C4040207C",
+    v = "1C2040201C",
+    w = "3C40403040403C",
+    x = "4428102844",
+    y = "0C5050503C",
+    z = "4464544C44",
+
+    -- Uppercase
+
+    A = "7E1111117E",
+    B = "7F49494936",
+    C = "3E41414122",
+    D = "7F4141221C",
+    E = "7F49494941",
+    F = "7F09090901",
+    G = "3E4149493A",
+    H = "7F0808087F",
+    I = "417F41",
+    J = "2040413F01",
+    K = "7F08142241",
+    L = "7F40404040",
+    M = "7F02040804027F",
+    N = "7F0204087F",
+    O = "3E4141413E",
+    P = "7F09090906",
+    Q = "3E4151215E",
+    R = "7F09192946",
+    S = "2649494932",
+    T = "01017F0101",
+    U = "3F4040403F",
+    V = "1F2040201F",
+    W = "3F40403040403F",
+    X = "6314081463",
+    Y = "0708700807",
+    Z = "6151494543",
+
+    -- Numbers
+
+    ["0"] = "3E5149453E",
+    ["1"] = "427F40",
+    ["2"] = "4261514946",
+    ["3"] = "2141454B31",
+    ["4"] = "1814127F10",
+    ["5"] = "2745454539",
+    ["6"] = "3E49494930",
+    ["7"] = "0109710503",
+    ["8"] = "3649494936",
+    ["9"] = "064949493E",
+
+    -- Symbols
+
+    ["."] = "6060",
+    [","] = "4020",
+    [":"] = "3636",
+    [";"] = "4036",
+
+    ["!"] = "5F",
+    ["?"] = "0201510906",
+
+    ["-"] = "08080808",
+    ["_"] = "4040404040",
+    ["+"] = "08083E0808",
+    ["="] = "1414141414",
+
+    ["%"] = "632313086464",
+    ["/"] = "2010080402",
+    ["\\"] = "0204081020",
+
+    ["["] = "7F4141",
+    ["]"] = "41417F",
+
+    ["("] = "1C2241",
+    [")"] = "41221C",
+
+    ["<"] = "08142241",
+    [">"] = "41221408",
+
+    ["|"] = "7F",
+
+    ["#"] = "147F147F14",
+    ["*"] = "142A1C2A14",
+
+    ["'"] = "03",
+    ['"'] = "030003",
+
+    ["@"] = "3E415D554E",
+    ["&"] = "3649552250",
+    ["$"] = "244A7F5224",
+
+    ["~"] = "0804081008",
+    ["^"] = "0402010204",
+
+    ["{"] = "083641",
+    ["}"] = "413608",
+
+    ["▼"] = "040C1C0C04",
+    ["▲"] = "10181C1810",
+    ["✓"] = "10204020100804"
+}
+
+Pixel.Glyphs = Glyphs
+
+local Atlas
+local AtlasContent
+
+local FontScale = math.clamp(
+    math.floor(Settings.PixelSize),
+    1,
+    4
+)
+
+local Bold = Settings.PixelBold and 1 or 0
+local Outline = Settings.PixelOutline and 1 or 0
+
+local function BuildAtlas()
+    local symbols = {}
+
+    for symbol in pairs(Glyphs) do
+        table.insert(symbols, symbol)
+    end
+
+    table.sort(symbols)
+
+    local columns = 16
+
+    local cellWidth = FontScale * 7 + Bold + 4
+    local cellHeight = FontScale * 7 + 4
+
+    local width = cellWidth * columns
+
+    local height =
+        math.ceil(#symbols / columns) * cellHeight
+
+    Atlas = AssetService:CreateEditableImage({
+        Size = V(width, height)
+    })
+
+    assert(Atlas, "EditableImage unavailable")
+
+    local pixels = buffer.create(width * height * 4)
+
+    local function Write(x, y, color)
+        local index = (y * width + x) * 4
+
+        buffer.writeu8(pixels, index, color)
+        buffer.writeu8(pixels, index + 1, color)
+        buffer.writeu8(pixels, index + 2, color)
+        buffer.writeu8(pixels, index + 3, 255)
+    end
+
+    for index, symbol in ipairs(symbols) do
+        local data = Glyphs[symbol]
+
+        local glyphWidth = #data / 2
+
+        local x0 =
+            ((index - 1) % columns) * cellWidth + 2
+
+        local y0 =
+            math.floor((index - 1) / columns)
+            * cellHeight + 2
+
+        local points = {}
+
+        for x = 0, glyphWidth - 1 do
+            local value = tonumber(
+                data:sub(x * 2 + 1, x * 2 + 2),
+                16
+            )
+
+            for y = 0, 6 do
+                if bit32.band(
+                    value,
+                    bit32.lshift(1, y)
+                ) ~= 0 then
+
+                    for sy = 0, FontScale - 1 do
+                        for sx = 0, FontScale - 1 + Bold do
+                            table.insert(points, V(
+                                x0 + x * FontScale + sx,
+                                y0 + y * FontScale + sy
+                            ))
+                        end
+                    end
+                end
+            end
+        end
+
+        if Outline > 0 then
+            for _, point in ipairs(points) do
+                for ox = -1, 1 do
+                    for oy = -1, 1 do
+                        Write(
+                            point.X + ox,
+                            point.Y + oy,
+                            0
+                        )
+                    end
+                end
+            end
+        end
+
+        for _, point in ipairs(points) do
+            Write(point.X, point.Y, 255)
+        end
+
+        local drawWidth = glyphWidth * FontScale + Bold
+
+        Pixel.Metrics[symbol] = {
+            Offset = V(
+                x0 - Outline,
+                y0 - Outline
+            ),
+
+            Size = V(
+                drawWidth + Outline * 2,
+                7 * FontScale + Outline * 2
+            ),
+
+            Advance = drawWidth
+                + Settings.PixelSpacing
+        }
+    end
+
+    Atlas:WritePixelsBuffer(
+        V(0, 0),
+        V(width, height),
+        pixels
+    )
+
+    AtlasContent = Content.fromObject(Atlas)
+
+    -- Check ImageContent support before enabling
+    -- the font for the whole interface.
+
+    local test = Instance.new("ImageLabel")
+
+    test.ImageContent = AtlasContent
+    test.ResampleMode = Enum.ResamplerMode.Pixelated
+
+    test:Destroy()
+
+    Pixel.Atlas = Atlas
+
+    Pixel.Height = 7 * FontScale + Outline * 2
+
+    Pixel.Enabled = true
+end
+
+do
+    local success, result = pcall(BuildAtlas)
+
+    if not success then
+        warn(
+            "[ayanami.pixel] "
+            .. tostring(result)
+            .. " | Using native font."
+        )
+
+        if Atlas then
+            Atlas:Destroy()
+            Atlas = nil
+        end
+
+        Pixel.Enabled = false
+    end
+end
+
+local function Normalize(value)
+    value = tostring(value or "")
+
+    if Settings.PixelLowercase then
+        return string.lower(value)
+    end
+
+    return value
+end
+
+local function Supported(value)
+    for _, code in utf8.codes(value) do
+        local character = utf8.char(code)
+
+        if character ~= " "
+            and not Pixel.Metrics[character] then
+
+            return false
+        end
+    end
+
+    return true
+end
+
+function Pixel:Measure(value)
+    value = Normalize(value)
+
+    local width = 0
+
+    for _, code in utf8.codes(value) do
+        local character = utf8.char(code)
+
+        if character == " " then
+            width += Settings.PixelSpaceWidth
+        else
+            local metric = self.Metrics[character]
+
+            if metric then
+                width += metric.Advance
+            end
+        end
+    end
+
+    return math.max(
+        0,
+        width - Settings.PixelSpacing
+    )
 end
 
 local function TextWidth(value)
+    value = tostring(value or "")
+
+    if Settings.PixelFont
+        and Pixel.Enabled
+        and Supported(Normalize(value)) then
+
+        return Pixel:Measure(value)
+    end
+
     return TextService:GetTextSize(
-        tostring(value),
+        value,
+        Settings.TextSize,
 
-        Library.Settings.TextSize,
-        Library.Settings.Font,
+        Settings.Font,
 
-        V2(10000, 100)
+        V(10000, 100)
     ).X
 end
+
+local function LocalWidth(label)
+    local scale = 1
+
+    local parent = label.Parent
+
+    while parent and parent:IsA("GuiObject") do
+        local uiScale = parent:FindFirstChildOfClass(
+            "UIScale"
+        )
+
+        if uiScale then
+            scale *= uiScale.Scale
+        end
+
+        parent = parent.Parent
+    end
+
+    return math.round(
+        label.AbsoluteSize.X / math.max(scale, 0.01)
+    )
+end
+
+local function PixelText(label)
+    if not Pixel.Enabled then
+        return
+    end
+
+    if Pixel.Renderers[label] then
+        return
+    end
+
+    local isBox = label:IsA("TextBox")
+
+    local container = New("Frame", {
+        Name = "ayanami.pixel",
+
+        BackgroundTransparency = 1,
+
+        Size = UDim2.fromScale(1, 1),
+
+        Active = false,
+        Selectable = false,
+
+        ZIndex = label.ZIndex
+    }, label)
+
+    local state = {
+        Images = {},
+        Container = container,
+        Label = label,
+
+        Focused = false,
+
+        Transparency = label.TextTransparency,
+
+        Stroke = label.TextStrokeTransparency
+    }
+
+    Pixel.Renderers[label] = state
+
+    local function Native()
+        container.Visible = false
+
+        label.TextTransparency = state.Transparency
+
+        label.TextStrokeTransparency =
+            state.Stroke
+    end
+
+    local function GetImage(index)
+        local image = state.Images[index]
+
+        if image then
+            return image
+        end
+
+        image = New("ImageLabel", {
+            Name = "glyph",
+
+            BackgroundTransparency = 1,
+
+            ImageContent = AtlasContent,
+
+            ResampleMode =
+                Enum.ResamplerMode.Pixelated,
+
+            Active = false,
+            Selectable = false,
+
+            ZIndex = label.ZIndex
+        }, container)
+
+        state.Images[index] = image
+
+        return image
+    end
+
+    local function Render()
+        if not label.Parent then
+            return
+        end
+
+        if not Settings.PixelFont
+            or not Pixel.Enabled
+            or state.Focused then
+
+            Native()
+            return
+        end
+
+        local placeholder = isBox and label.Text == ""
+
+        local value = Normalize(
+            placeholder
+                and label.PlaceholderText
+                or label.Text
+        )
+
+        local color = placeholder
+            and label.PlaceholderColor3
+            or label.TextColor3
+
+        local width = LocalWidth(label)
+
+        if width <= 0 or not Supported(value) then
+            Native()
+            return
+        end
+
+        local textWidth = Pixel:Measure(value)
+
+        if textWidth > width then
+            local dots = "..."
+
+            local remaining =
+                width - Pixel:Measure(dots)
+
+            if remaining <= 0 then
+                Native()
+                return
+            end
+
+            local result = {}
+            local used = 0
+
+            for _, code in utf8.codes(value) do
+                local character = utf8.char(code)
+
+                local advance = character == " "
+                    and Settings.PixelSpaceWidth
+                    or Pixel.Metrics[character].Advance
+
+                if used + advance > remaining then
+                    break
+                end
+
+                used += advance
+
+                table.insert(result, character)
+            end
+
+            value = table.concat(result) .. dots
+            textWidth = Pixel:Measure(value)
+        end
+
+        label.TextTransparency = 1
+        label.TextStrokeTransparency = 1
+
+        container.Visible = true
+        container.ZIndex = label.ZIndex
+
+        local x = 0
+
+        if label.TextXAlignment
+            == Enum.TextXAlignment.Center then
+
+            x = math.floor((width - textWidth) / 2)
+
+        elseif label.TextXAlignment
+            == Enum.TextXAlignment.Right then
+
+            x = width - textWidth
+        end
+
+        local count = 0
+
+        for _, code in utf8.codes(value) do
+            local character = utf8.char(code)
+
+            if character == " " then
+                x += Settings.PixelSpaceWidth
+            else
+                local metric = Pixel.Metrics[character]
+
+                count += 1
+
+                local image = GetImage(count)
+
+                image.Visible = true
+
+                image.ImageRectOffset = metric.Offset
+                image.ImageRectSize = metric.Size
+
+                image.ImageColor3 = color
+
+                image.ImageTransparency =
+                    state.Transparency
+
+                image.Size = O(
+                    metric.Size.X,
+                    metric.Size.Y
+                )
+
+                image.Position = U(
+                    0,
+                    x - Outline,
+
+                    0.5,
+                    -math.floor(Pixel.Height / 2)
+                )
+
+                image.ZIndex = label.ZIndex
+
+                x += metric.Advance
+            end
+        end
+
+        for index = count + 1, #state.Images do
+            state.Images[index].Visible = false
+        end
+    end
+
+    state.Render = Render
+    state.Native = Native
+
+    for _, property in ipairs({
+        "Text",
+        "AbsoluteSize",
+        "TextColor3",
+        "TextXAlignment",
+        "ZIndex"
+    }) do
+        label:GetPropertyChangedSignal(
+            property
+        ):Connect(Render)
+    end
+
+    if isBox then
+        label:GetPropertyChangedSignal(
+            "PlaceholderText"
+        ):Connect(Render)
+
+        label:GetPropertyChangedSignal(
+            "PlaceholderColor3"
+        ):Connect(Render)
+
+        label.Focused:Connect(function()
+            state.Focused = true
+            Native()
+        end)
+
+        label.FocusLost:Connect(function()
+            state.Focused = false
+            Render()
+        end)
+    end
+
+    label.Destroying:Connect(function()
+        Pixel.Renderers[label] = nil
+    end)
+
+    Render()
+end
+
+function Library:RefreshPixelFont()
+    for label, renderer in pairs(Pixel.Renderers) do
+        if label.Parent then
+            renderer.Render()
+        end
+    end
+end
+
+function Library:SetPixelFont(value)
+    Settings.PixelFont = value == true
+
+    Library:RefreshPixelFont()
+end
+
+function Library:SetPixelLowercase(value)
+    Settings.PixelLowercase = value == true
+
+    Library:RefreshPixelFont()
+end
+
+function Library:GetPixelTextWidth(value)
+    return TextWidth(value)
+end
+
+function Library:GetPixelFont()
+    return Pixel
+end
+
+--// =====================================================
+--// THEME
+--// =====================================================
 
 local function Paint(object, property, color)
     if typeof(color) == "Color3" then
@@ -255,50 +925,42 @@ local function Paint(object, property, color)
     end
 
     ThemeObjects[object] = ThemeObjects[object] or {}
+
     ThemeObjects[object][property] = color
 
-    object[property] = Library.Theme[color]
+    object[property] = Theme[color]
 end
-
-function Library:AddToTheme(object, property, color)
-    Paint(object, property, color)
-end
-
-Library.ChangeItemTheme = Library.AddToTheme
 
 local function AccentSequence()
-    local accent = Library.Theme.Accent
-
     return ColorSequence.new({
         ColorSequenceKeypoint.new(
             0,
-            accent:Lerp(RGB(255, 255, 255), 0.28)
+            Theme.Accent:Lerp(RGB(255, 255, 255), 0.25)
         ),
 
-        ColorSequenceKeypoint.new(0.5, accent),
+        ColorSequenceKeypoint.new(
+            0.5,
+            Theme.Accent
+        ),
 
         ColorSequenceKeypoint.new(
             1,
-            accent:Lerp(RGB(0, 0, 0), 0.4)
+            Theme.Accent:Lerp(RGB(0, 0, 0), 0.4)
         )
     })
 end
 
 function Library:ChangeTheme(key, color)
-    if not Library.Theme[key] then
+    if not Theme[key] or typeof(color) ~= "Color3" then
         return
     end
 
-    if typeof(color) ~= "Color3" then
-        return
-    end
-
-    Library.Theme[key] = color
+    Theme[key] = color
 
     for object, properties in pairs(ThemeObjects) do
         if object.Parent then
             for property, themeKey in pairs(properties) do
-                if themeKey == key then
+                if key == themeKey then
                     object[property] = color
                 end
             end
@@ -314,11 +976,20 @@ function Library:ChangeTheme(key, color)
     end
 end
 
---// UI constructors
+function Library:AddToTheme(...)
+    Paint(...)
+end
+
+Library.ChangeItemTheme = Library.AddToTheme
+
+--// =====================================================
+--// UI CONSTRUCTORS
+--// =====================================================
 
 local function Frame(parent, position, size, color)
     local object = New("Frame", {
         BorderSizePixel = 0,
+
         Position = position,
         Size = size
     }, parent)
@@ -336,8 +1007,11 @@ local function Border(parent, color)
     local stroke = New("UIStroke", {
         Thickness = 1,
 
-        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        LineJoinMode = Enum.LineJoinMode.Miter
+        ApplyStrokeMode =
+            Enum.ApplyStrokeMode.Border,
+
+        LineJoinMode =
+            Enum.LineJoinMode.Miter
     }, parent)
 
     Paint(stroke, "Color", color or "Border")
@@ -352,8 +1026,9 @@ local function Text(parent, value, position, size, color, alignment)
         Position = position,
         Size = size,
 
-        Font = Library.Settings.Font,
-        TextSize = Library.Settings.TextSize,
+        Font = Settings.Font,
+
+        TextSize = Settings.TextSize,
 
         Text = tostring(value or ""),
 
@@ -362,36 +1037,59 @@ local function Text(parent, value, position, size, color, alignment)
 
         TextYAlignment = Enum.TextYAlignment.Center,
 
-        TextStrokeTransparency = 0.8,
         TextStrokeColor3 = RGB(0, 0, 0),
+
+        TextStrokeTransparency = 0.35,
 
         TextTruncate = Enum.TextTruncate.AtEnd
     }, parent)
 
     Paint(label, "TextColor3", color or "Text")
 
+    PixelText(label)
+
     return label
 end
 
-local function Button(parent, position, size)
-    return New("TextButton", {
+local function Input(parent, placeholder)
+    local input = New("TextBox", {
         BackgroundTransparency = 1,
-        BorderSizePixel = 0,
+
+        Position = O(6, 0),
+        Size = U(1, -12, 1, 0),
+
+        Font = Settings.Font,
+        TextSize = Settings.TextSize,
 
         Text = "",
-        AutoButtonColor = false,
 
-        Position = position or Offset(0, 0),
-        Size = size or UDim2.fromScale(1, 1),
+        PlaceholderText = placeholder or "...",
 
-        ZIndex = 5
+        TextXAlignment = Enum.TextXAlignment.Left,
+
+        ClearTextOnFocus = false
     }, parent)
+
+    Paint(input, "TextColor3", "Text")
+    Paint(input, "PlaceholderColor3", "Gray")
+
+    PixelText(input)
+
+    return input
 end
 
-local function Gradient(parent, top, bottom)
-    return New("UIGradient", {
-        Rotation = 90,
-        Color = ColorSequence.new(top, bottom)
+local function Hit(parent, position, size)
+    return New("TextButton", {
+        BackgroundTransparency = 1,
+
+        Text = "",
+
+        AutoButtonColor = false,
+
+        Position = position or O(0, 0),
+        Size = size or UDim2.fromScale(1, 1),
+
+        ZIndex = 6
     }, parent)
 end
 
@@ -414,12 +1112,14 @@ local function Field(parent, position, size)
         RGB(255, 255, 255)
     )
 
-    Gradient(
-        field,
+    New("UIGradient", {
+        Rotation = 90,
 
-        Library.Theme.DropdownTop,
-        Library.Theme.DropdownBottom
-    )
+        Color = ColorSequence.new(
+            Theme.DropdownTop,
+            Theme.DropdownBottom
+        )
+    }, field)
 
     Border(field, "Black")
 
@@ -427,46 +1127,43 @@ local function Field(parent, position, size)
 end
 
 local function Scroll(parent, position, size)
-    local scrolling = New("ScrollingFrame", {
+    local object = New("ScrollingFrame", {
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
 
         Position = position,
         Size = size,
 
-        CanvasSize = Offset(0, 0),
-        CanvasPosition = V2(0, 0),
+        CanvasSize = O(0, 0),
 
-        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollingDirection =
+            Enum.ScrollingDirection.Y,
 
         ScrollBarThickness = 0,
-        ScrollBarImageTransparency = 0,
 
-        ElasticBehavior = Enum.ElasticBehavior.Never,
+        ElasticBehavior =
+            Enum.ElasticBehavior.Never,
 
         ClipsDescendants = true,
 
         Active = true
     }, parent)
 
-    Paint(scrolling, "ScrollBarImageColor3", "Accent")
+    Paint(object, "ScrollBarImageColor3", "Accent")
 
-    return scrolling
+    return object
 end
 
---// Screen
-
 local function EnsureScreen()
-    if Library.Destroyed then
-        error("ayanami.ray has been unloaded")
-    end
+    assert(not Library.Destroyed, "Library unloaded")
 
     if Screen and Screen.Parent then
         return Screen
     end
 
-    local playerGui = Player:WaitForChild("PlayerGui")
-    local previous = playerGui:FindFirstChild("ayanami.ray")
+    local gui = Player:WaitForChild("PlayerGui")
+
+    local previous = gui:FindFirstChild("ayanami.ray")
 
     if previous then
         previous:Destroy()
@@ -475,14 +1172,14 @@ local function EnsureScreen()
     Screen = New("ScreenGui", {
         Name = "ayanami.ray",
 
-        ResetOnSpawn = false,
         IgnoreGuiInset = true,
+        ResetOnSpawn = false,
 
         DisplayOrder = 1000,
         AutoLocalize = false,
 
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    }, playerGui)
+    }, gui)
 
     Library.Screen = Screen
 
@@ -495,20 +1192,17 @@ local function EnsureScreen()
     return Screen
 end
 
---// Popup manager
+--// =====================================================
+--// POPUP / DRAGGING
+--// =====================================================
 
 local function ClosePopup()
-    local cleanup = PopupCleanup
-
-    PopupCleanup = nil
-    PopupTarget = nil
-
     if Popup then
         Popup:Destroy()
         Popup = nil
     end
 
-    SafeCall(cleanup)
+    PopupTarget = nil
 end
 
 local function OpenPopup(target, width, height)
@@ -548,8 +1242,8 @@ local function OpenPopup(target, width, height)
     Popup = Frame(
         EnsureScreen(),
 
-        Offset(x, y),
-        Offset(width, height),
+        O(x, y),
+        O(width, height),
 
         "DropdownBackground"
     )
@@ -557,99 +1251,88 @@ local function OpenPopup(target, width, height)
     Popup.ZIndex = 150
     Popup.Active = true
 
-    Border(Popup, "Border")
+    Border(Popup)
 
     PopupTarget = target
 
     return Popup
 end
 
-local function Inside(object, point)
+local function Inside(object, position)
     if not object or not object.Parent then
         return false
     end
 
-    local position = object.AbsolutePosition
-    local size = object.AbsoluteSize
+    local p = object.AbsolutePosition
+    local s = object.AbsoluteSize
 
-    return point.X >= position.X
-        and point.Y >= position.Y
-        and point.X <= position.X + size.X
-        and point.Y <= position.Y + size.Y
+    return position.X >= p.X
+        and position.Y >= p.Y
+        and position.X <= p.X + s.X
+        and position.Y <= p.Y + s.Y
 end
 
---// Dragging
-
-local function BeginDrag(input, callback, owner)
+local function StartDrag(input, owner, callback)
     Dragging = {
         Input = input,
-        Callback = callback,
-        Owner = owner
+        Owner = owner,
+        Callback = callback
     }
 
     callback(input.Position)
 end
 
-local function Draggable(handle, target)
+local function DragControl(object, callback)
+    local button = Hit(object)
+
+    button.InputBegan:Connect(function(input)
+        if input.UserInputType ==
+            Enum.UserInputType.MouseButton1
+
+            or input.UserInputType ==
+                Enum.UserInputType.Touch then
+
+            StartDrag(input, object, callback)
+        end
+    end)
+
+    return button
+end
+
+local function Draggable(handle, root)
     handle.Active = true
 
     handle.InputBegan:Connect(function(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1
-            and input.UserInputType ~= Enum.UserInputType.Touch then
+        if input.UserInputType ~=
+            Enum.UserInputType.MouseButton1
+
+            and input.UserInputType ~=
+                Enum.UserInputType.Touch then
+
             return
         end
 
         ClosePopup()
 
-        local startMouse = input.Position
-        local startPosition = target.Position
+        local start = input.Position
+        local original = root.Position
 
-        BeginDrag(input, function(position)
-            local delta = position - startMouse
+        StartDrag(input, root, function(position)
+            local delta = position - start
 
-            target.Position = UDim2.new(
-                startPosition.X.Scale,
-                startPosition.X.Offset + delta.X,
+            root.Position = U(
+                original.X.Scale,
+                original.X.Offset + delta.X,
 
-                startPosition.Y.Scale,
-                startPosition.Y.Offset + delta.Y
+                original.Y.Scale,
+                original.Y.Offset + delta.Y
             )
-        end, target)
+        end)
     end)
 end
 
-function Library:MakeDraggable(handle, target)
-    Draggable(handle, target)
-end
-
-local function DragControl(object, callback)
-    local hitbox = Button(object)
-
-    hitbox.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-
-            BeginDrag(input, callback, object)
-        end
-    end)
-
-    return hitbox
-end
-
---// Flags
-
-function Library:GetFlag(flag)
-    return Library.Flags[flag]
-end
-
-function Library:SetFlag(flag, value, silent)
-    local setter = Library.SetFlags[flag]
-
-    if setter then
-        setter(value, silent)
-    else
-        Library.Flags[flag] = value
-    end
+function Library:MakeDraggable(...)
+    Draggable(...)
 end
 
 --// =====================================================
@@ -660,28 +1343,29 @@ function Library:Window(params)
     params = params or {}
 
     local width = math.max(
-        500,
-        params.Width or Library.Settings.Width
+        560,
+        params.Width or Settings.Width
     )
 
     local height = math.max(
         300,
-        params.Height or Library.Settings.Height
+        params.Height or Settings.Height
     )
 
     local window = setmetatable({
+        Kind = "Window",
+
         Name = params.Name or "ayanami.ray",
 
         Width = width,
         Height = height,
 
-        ContentWidth = width - 153,
-        ContentHeight = height - 66,
+        ContentWidth = width - 166,
+        ContentHeight = height - 70,
+
+        TabX = 145,
 
         Pages = {},
-
-        TabX = 102,
-        Kind = "Window",
 
         Visible = true
     }, Library)
@@ -690,16 +1374,17 @@ function Library:Window(params)
         EnsureScreen(),
 
         UDim2.fromScale(0.5, 0.5),
-        Offset(width, height),
+        O(width, height),
 
         "Main"
     )
 
     window.Root.Name = window.Name
-    window.Root.AnchorPoint = V2(0.5, 0.5)
+
+    window.Root.AnchorPoint = V(0.5, 0.5)
     window.Root.Visible = Library.UIVisible
 
-    Border(window.Root, "Border")
+    Border(window.Root)
 
     window.Scale = New("UIScale", {
         Scale = 1
@@ -708,8 +1393,8 @@ function Library:Window(params)
     window.Topbar = Frame(
         window.Root,
 
-        Offset(0, 0),
-        Offset(width, 24),
+        O(0, 0),
+        O(width, 27),
 
         "Header"
     )
@@ -717,8 +1402,8 @@ function Library:Window(params)
     Frame(
         window.Topbar,
 
-        Offset(0, 23),
-        Offset(width, 1),
+        O(0, 26),
+        O(width, 1),
 
         "Border"
     )
@@ -728,20 +1413,19 @@ function Library:Window(params)
 
         window.Name,
 
-        Offset(10, 0),
-        Offset(90, 23),
+        O(10, 0),
+        O(130, 26),
 
         "Text"
     )
 
     Draggable(logo, window.Root)
-    Draggable(window.Topbar, window.Root)
 
     window.Sidebar = Frame(
         window.Root,
 
-        Offset(10, 34),
-        Offset(122, window.ContentHeight),
+        O(10, 37),
+        O(135, window.ContentHeight),
 
         "Background"
     )
@@ -751,9 +1435,9 @@ function Library:Window(params)
     window.ContentArea = Frame(
         window.Root,
 
-        Offset(142, 34),
+        O(155, 37),
 
-        Offset(
+        O(
             window.ContentWidth,
             window.ContentHeight
         )
@@ -762,16 +1446,18 @@ function Library:Window(params)
     window.Footer = Frame(
         window.Root,
 
-        Offset(0, height - 21),
-        Offset(width, 21),
+        O(0, height - 23),
+        O(width, 23),
 
         "Header"
     )
 
     Frame(
         window.Footer,
-        Offset(0, 0),
-        Offset(width, 1),
+
+        O(0, 0),
+        O(width, 1),
+
         "Border"
     )
 
@@ -780,8 +1466,8 @@ function Library:Window(params)
 
         params.Build or "build: live",
 
-        Offset(10, 0),
-        Offset(200, 21),
+        O(10, 0),
+        O(220, 23),
 
         "Gray"
     )
@@ -791,24 +1477,31 @@ function Library:Window(params)
 
         "active user: " .. Player.Name,
 
-        Offset(width - 260, 0),
-        Offset(250, 21),
+        O(width - 350, 0),
+        O(340, 23),
 
         "Gray",
+
         Enum.TextXAlignment.Right
     )
+
+    Draggable(window.Footer, window.Root)
 
     function window:UpdateScale()
         local viewport = Viewport()
 
-        local scale = math.min(
-            (viewport.X - 16) / self.Width,
-            (viewport.Y - 16) / self.Height,
+        self.Scale.Scale = math.clamp(
+            math.min(
+                (viewport.X - 16) / self.Width,
 
-            self.CustomScale or 1
+                (viewport.Y - 16) / self.Height,
+
+                self.CustomScale or 1
+            ),
+
+            0.1,
+            2
         )
-
-        self.Scale.Scale = math.clamp(scale, 0.1, 2)
     end
 
     function window:SetScale(value)
@@ -817,12 +1510,15 @@ function Library:Window(params)
         self:UpdateScale()
 
         ClosePopup()
+
+        Library:RefreshPixelFont()
     end
 
-    function window:SetVisible(state)
-        self.Visible = state == true
-        self.Root.Visible = self.Visible
-            and Library.UIVisible
+    function window:SetVisible(value)
+        self.Visible = value == true
+
+        self.Root.Visible =
+            self.Visible and Library.UIVisible
 
         ClosePopup()
     end
@@ -832,7 +1528,10 @@ function Library:Window(params)
     end
 
     function window:Center()
-        self.Root.Position = UDim2.fromScale(0.5, 0.5)
+        self.Root.Position = UDim2.fromScale(
+            0.5,
+            0.5
+        )
     end
 
     window:UpdateScale()
@@ -851,26 +1550,26 @@ function Library:Page(params)
 
     local window = self
 
-    local name = params.Name or "Page"
-    local width = params.Width or TextWidth(name) + 25
-
     local page = setmetatable({
-        Name = name,
+        Kind = "Page",
+
+        Name = params.Name or "page",
 
         Window = window,
 
-        Kind = "Page",
-
         Subtabs = {},
 
-        SideCursor = 7
+        Cursor = 7
     }, Library)
+
+    local width = params.Width
+        or TextWidth(page.Name) + 26
 
     page.Tab = Frame(
         window.Topbar,
 
-        Offset(window.TabX, 0),
-        Offset(width, 24)
+        O(window.TabX, 0),
+        O(width, 27)
     )
 
     window.TabX += width
@@ -878,20 +1577,21 @@ function Library:Page(params)
     page.Title = Text(
         page.Tab,
 
-        name,
+        page.Name,
 
-        Offset(0, 0),
-        Offset(width, 22),
+        O(0, 0),
+        O(width, 25),
 
         "Gray",
+
         Enum.TextXAlignment.Center
     )
 
     page.Line = Frame(
         page.Tab,
 
-        Offset(4, 22),
-        Offset(width - 8, 2),
+        O(4, 25),
+        O(width - 8, 2),
 
         "Accent"
     )
@@ -901,7 +1601,7 @@ function Library:Page(params)
     page.Side = Scroll(
         window.Sidebar,
 
-        Offset(0, 0),
+        O(0, 0),
         UDim2.fromScale(1, 1)
     )
 
@@ -910,7 +1610,7 @@ function Library:Page(params)
     page.Container = Frame(
         window.ContentArea,
 
-        Offset(0, 0),
+        O(0, 0),
         UDim2.fromScale(1, 1)
     )
 
@@ -924,7 +1624,6 @@ function Library:Page(params)
 
             other.Side.Visible = selected
             other.Container.Visible = selected
-
             other.Line.Visible = selected
 
             Paint(
@@ -938,7 +1637,7 @@ function Library:Page(params)
         window.SelectedPage = self
     end
 
-    Button(page.Tab).Activated:Connect(function()
+    Hit(page.Tab).Activated:Connect(function()
         page:Select()
     end)
 
@@ -953,64 +1652,42 @@ function Library:Page(params)
 end
 
 --// =====================================================
---// AUTO SIZE ENGINE
+--// SECTION AUTOSIZE ENGINE
 --// =====================================================
 
-local function UpdateSection(section)
-    if section.Removed then
-        return
-    end
-
-    local settings = Library.Settings.Section
+local function ResizeSection(section)
+    local settings = Settings.Section
 
     local headerHeight = settings.HeaderHeight
 
     local contentHeight =
-        section.Cursor
-        + section.PaddingBottom
+        section.Cursor + section.PaddingBottom
 
     local requiredHeight =
-        headerHeight
-        + contentHeight
-        + 2
+        headerHeight + contentHeight + 2
 
-    local height
+    local height = section.AutoSize
+        and requiredHeight
+        or section.FixedHeight
+        or section.MinHeight
 
-    if section.AutoSize then
-        height = math.max(
-            requiredHeight,
-            section.MinHeight
-        )
-    else
-        height = math.max(
-            section.FixedHeight or section.MinHeight,
-            section.MinHeight
-        )
-    end
-
-    height = math.ceil(height)
+    height = math.ceil(
+        math.max(height, section.MinHeight)
+    )
 
     section.Height = height
     section.ContentHeight = contentHeight
 
-    section.Root.Size = Offset(
-        section.Width,
-        height
-    )
+    section.Root.Size = O(section.Width, height)
 
-    section.Header.Size = Offset(
+    section.Header.Size = O(
         section.Width,
         headerHeight
     )
 
-    section.HeaderLine.Position = Offset(
+    section.HeaderLine.Position = O(
         0,
         headerHeight
-    )
-
-    section.HeaderLine.Size = Offset(
-        section.Width,
-        1
     )
 
     local bodyHeight = math.max(
@@ -1018,17 +1695,17 @@ local function UpdateSection(section)
         height - headerHeight - 2
     )
 
-    section.Body.Position = Offset(
+    section.Body.Position = O(
         0,
         headerHeight + 1
     )
 
-    section.Body.Size = Offset(
+    section.Body.Size = O(
         section.Width,
         bodyHeight
     )
 
-    section.Body.CanvasSize = Offset(
+    section.Body.CanvasSize = O(
         0,
         contentHeight
     )
@@ -1043,37 +1720,34 @@ local function UpdateSection(section)
         or 0
 
     if not overflow then
-        section.Body.CanvasPosition = V2(0, 0)
+        section.Body.CanvasPosition = V(0, 0)
     end
 end
 
 local function UpdateColumn(column)
-    local settings = Library.Settings.Section
-
     local cursor = 0
     local count = 0
 
     for _, section in ipairs(column.Sections) do
-        if not section.Removed and section.Visible then
-            UpdateSection(section)
+        if not section.Removed then
+            section.Root.Visible = section.Visible
 
-            if count > 0 then
-                cursor += settings.Gap
+            if section.Visible then
+                ResizeSection(section)
+
+                if count > 0 then
+                    cursor += Settings.Section.Gap
+                end
+
+                section.Root.Position = O(
+                    1,
+                    cursor + 1
+                )
+
+                cursor += section.Height
+
+                count += 1
             end
-
-            section.Root.Position = Offset(
-                1,
-                cursor + 1
-            )
-
-            section.Root.Visible = true
-
-            cursor += section.Height
-
-            count += 1
-
-        elseif not section.Removed then
-            section.Root.Visible = false
         end
     end
 
@@ -1081,57 +1755,48 @@ local function UpdateColumn(column)
 
     local overflow = cursor > column.Height
 
-    column.Instance.CanvasSize = Offset(
+    column.Instance.CanvasSize = O(
         0,
-        math.max(column.Height + 2, cursor + 2)
+        math.max(
+            cursor + 2,
+            column.Height + 2
+        )
     )
 
     column.Instance.ScrollingEnabled = overflow
 
     column.Instance.ScrollBarThickness = overflow
-        and settings.ScrollbarSize
+        and Settings.Section.ScrollbarSize
         or 0
 
     if not overflow then
-        column.Instance.CanvasPosition = V2(0, 0)
-    end
-end
-
-local function UpdateLayout(sub)
-    for _, column in ipairs(sub.Columns) do
-        UpdateColumn(column)
+        column.Instance.CanvasPosition = V(0, 0)
     end
 end
 
 function Library:RefreshLayout()
     if self.Kind == "Section" then
         UpdateColumn(self.Column)
-        return
-    end
 
-    if self.Kind == "SubPage" then
-        UpdateLayout(self)
-        return
-    end
-
-    if self.Kind == "Page" then
-        for _, sub in ipairs(self.Subtabs) do
-            UpdateLayout(sub)
+    elseif self.Kind == "SubPage" then
+        for _, column in ipairs(self.Columns) do
+            UpdateColumn(column)
         end
 
-        return
-    end
+    elseif self.Kind == "Page" then
+        for _, sub in ipairs(self.Subtabs) do
+            sub:RefreshLayout()
+        end
 
-    if self.Kind == "Window" then
+    elseif self.Kind == "Window" then
         for _, page in ipairs(self.Pages) do
             page:RefreshLayout()
         end
 
-        return
-    end
-
-    for _, window in ipairs(Library.Windows) do
-        window:RefreshLayout()
+    else
+        for _, window in ipairs(Library.Windows) do
+            window:RefreshLayout()
+        end
     end
 end
 
@@ -1146,9 +1811,9 @@ function Library:SubPage(params)
     local window = page.Window
 
     local sub = setmetatable({
-        Name = params.Name or "General",
-
         Kind = "SubPage",
+
+        Name = params.Name or "general",
 
         Window = window,
         ParentPage = page,
@@ -1162,19 +1827,19 @@ function Library:SubPage(params)
     sub.Tab = Frame(
         page.Side,
 
-        Offset(5, page.SideCursor),
-        Offset(112, 24)
+        O(5, page.Cursor),
+        O(125, 26)
     )
 
-    page.SideCursor += 25
+    page.Cursor += 27
 
-    page.Side.CanvasSize = Offset(
+    page.Side.CanvasSize = O(
         0,
-        page.SideCursor + 7
+        page.Cursor + 7
     )
 
     page.Side.ScrollBarThickness =
-        page.SideCursor + 7 > window.ContentHeight
+        page.Cursor + 7 > window.ContentHeight
         and 2 or 0
 
     sub.Title = Text(
@@ -1182,8 +1847,8 @@ function Library:SubPage(params)
 
         sub.Name,
 
-        Offset(10, 0),
-        Offset(100, 24),
+        O(10, 0),
+        O(113, 26),
 
         "Gray"
     )
@@ -1191,8 +1856,8 @@ function Library:SubPage(params)
     sub.Line = Frame(
         sub.Tab,
 
-        Offset(1, 4),
-        Offset(2, 16),
+        O(1, 4),
+        O(2, 18),
 
         "Accent"
     )
@@ -1202,31 +1867,31 @@ function Library:SubPage(params)
     sub.Page = Frame(
         page.Container,
 
-        Offset(0, 0),
+        O(0, 0),
         UDim2.fromScale(1, 1)
     )
 
     sub.Page.Visible = false
     sub.Content = sub.Page
 
-    local gap = Library.Settings.Section.ColumnGap
+    local gap = Settings.Section.ColumnGap
 
-    local columnWidth = math.floor(
+    local width = math.floor(
         (window.ContentWidth - gap) / 2
     )
 
     for side = 1, 2 do
         local x = side == 1
             and 0
-            or columnWidth + gap
+            or width + gap
 
         local scrolling = Scroll(
             sub.Content,
 
-            Offset(x - 1, -1),
+            O(x - 1, -1),
 
-            Offset(
-                columnWidth + 2,
+            O(
+                width + 2,
                 window.ContentHeight + 2
             )
         )
@@ -1235,27 +1900,24 @@ function Library:SubPage(params)
             and "LeftColumn"
             or "RightColumn"
 
-        scrolling.ScrollingEnabled = false
-
-        local column = {
+        sub.Columns[side] = {
             Side = side,
 
-            Width = columnWidth,
+            Width = width,
             Height = window.ContentHeight,
 
             Instance = scrolling,
 
-            ContentHeight = 0,
-            Sections = {}
+            Sections = {},
+            ContentHeight = 0
         }
-
-        sub.Columns[side] = column
 
         scrolling:GetPropertyChangedSignal(
             "CanvasPosition"
         ):Connect(function()
             if PopupTarget
                 and PopupTarget:IsDescendantOf(scrolling) then
+
                 ClosePopup()
             end
         end)
@@ -1280,10 +1942,10 @@ function Library:SubPage(params)
 
         page.SelectedSubtab = self
 
-        UpdateLayout(self)
+        self:RefreshLayout()
     end
 
-    Button(sub.Tab).Activated:Connect(function()
+    Hit(sub.Tab).Activated:Connect(function()
         sub:Select()
     end)
 
@@ -1297,26 +1959,26 @@ function Library:SubPage(params)
 end
 
 --// =====================================================
---// SECTIONS
+--// SECTION
 --// =====================================================
 
-local function GetSide(sub, side)
+local function SideOf(sub, side)
     if side == 1
         or side == "Left"
         or side == "left" then
+
         return 1
     end
 
     if side == 2
         or side == "Right"
         or side == "right" then
+
         return 2
     end
 
-    local left = sub.Columns[1]
-    local right = sub.Columns[2]
-
-    return left.ContentHeight <= right.ContentHeight
+    return sub.Columns[1].ContentHeight
+        <= sub.Columns[2].ContentHeight
         and 1 or 2
 end
 
@@ -1324,9 +1986,11 @@ function Library:Section(params)
     params = params or {}
 
     local sub = self
-    local settings = Library.Settings.Section
 
-    local side = GetSide(sub, params.Side)
+    local settings = Settings.Section
+
+    local side = SideOf(sub, params.Side)
+
     local column = sub.Columns[side]
 
     local autoSize = params.AutoSize
@@ -1337,20 +2001,19 @@ function Library:Section(params)
     end
 
     local section = setmetatable({
-        Name = params.Name or "Section",
-
         Kind = "Section",
+
+        Name = params.Name or "section",
 
         Window = sub.Window,
         ParentSubPage = sub,
 
-        Column = column,
         Side = side,
+        Column = column,
 
         Width = math.clamp(
             params.Width or column.Width,
-
-            math.min(130, column.Width),
+            math.min(140, column.Width),
             column.Width
         ),
 
@@ -1381,21 +2044,21 @@ function Library:Section(params)
     section.Root = Frame(
         column.Instance,
 
-        Offset(1, 1),
-        Offset(section.Width, section.MinHeight),
+        O(1, 1),
+        O(section.Width, section.MinHeight),
 
         "Section"
     )
 
     section.Root.Name = section.Name
 
-    Border(section.Root, "Border")
+    Border(section.Root)
 
     section.Header = Frame(
         section.Root,
 
-        Offset(0, 0),
-        Offset(section.Width, settings.HeaderHeight),
+        O(0, 0),
+        O(section.Width, settings.HeaderHeight),
 
         "Header"
     )
@@ -1403,8 +2066,8 @@ function Library:Section(params)
     section.HeaderLine = Frame(
         section.Root,
 
-        Offset(0, settings.HeaderHeight),
-        Offset(section.Width, 1),
+        O(0, settings.HeaderHeight),
+        O(section.Width, 1),
 
         "Border"
     )
@@ -1414,9 +2077,8 @@ function Library:Section(params)
 
         section.Name,
 
-        Offset(9, 0),
-
-        UDim2.new(1, -18, 1, 0),
+        O(9, 0),
+        U(1, -18, 1, 0),
 
         "Text"
     )
@@ -1424,18 +2086,16 @@ function Library:Section(params)
     section.Body = Scroll(
         section.Root,
 
-        Offset(0, settings.HeaderHeight + 1),
-        Offset(section.Width, 10)
+        O(0, settings.HeaderHeight + 1),
+        O(section.Width, 10)
     )
 
     section.Body.Name = "Content"
 
-    section.Body.ScrollingEnabled = false
-
-    function section:Reserve(space)
+    function section:Reserve(height)
         local position = self.Cursor
 
-        self.Cursor += math.max(0, space)
+        self.Cursor += height
 
         UpdateColumn(self.Column)
 
@@ -1449,7 +2109,7 @@ function Library:Section(params)
     function section:GetContentHeight()
         return self.Cursor
             + self.PaddingBottom
-            + Library.Settings.Section.HeaderHeight
+            + Settings.Section.HeaderHeight
             + 2
     end
 
@@ -1459,6 +2119,7 @@ function Library:Section(params)
 
     function section:SetTitle(value)
         self.Name = tostring(value)
+
         self.Title.Text = self.Name
         self.Root.Name = self.Name
 
@@ -1466,11 +2127,12 @@ function Library:Section(params)
     end
 
     function section:SetHeight(value)
-        if value == nil or value == "Auto" then
+        if value == "Auto" or value == nil then
             self.AutoSize = true
+
         elseif type(value) == "number" then
-            self.FixedHeight = value
             self.AutoSize = false
+            self.FixedHeight = value
         end
 
         UpdateColumn(self.Column)
@@ -1481,10 +2143,9 @@ function Library:Section(params)
     function section:SetAutoSize(value)
         if value == false then
             self.FixedHeight = self.Height
-            self.AutoSize = false
-        else
-            self.AutoSize = true
         end
+
+        self.AutoSize = value ~= false
 
         UpdateColumn(self.Column)
 
@@ -1497,7 +2158,8 @@ function Library:Section(params)
 
     function section:SetMinHeight(value)
         self.MinHeight = math.max(
-            Library.Settings.Section.HeaderHeight + 8,
+            Settings.Section.HeaderHeight + 8,
+
             tonumber(value) or self.MinHeight
         )
 
@@ -1535,29 +2197,30 @@ function Library:Section(params)
     end
 
     function section:SetSide(value)
-        local newSide = GetSide(
+        local newSide = SideOf(
             self.ParentSubPage,
             value
         )
 
-        if self.Side == newSide then
+        if newSide == self.Side then
             return self
         end
 
         local old = self.Column
-        local new = self.ParentSubPage.Columns[newSide]
 
         Remove(old.Sections, self)
 
-        self.Column = new
         self.Side = newSide
 
-        self.Root.Parent = new.Instance
+        self.Column =
+            self.ParentSubPage.Columns[newSide]
 
-        table.insert(new.Sections, self)
+        self.Root.Parent = self.Column.Instance
+
+        table.insert(self.Column.Sections, self)
 
         UpdateColumn(old)
-        UpdateColumn(new)
+        UpdateColumn(self.Column)
 
         return self
     end
@@ -1572,22 +2235,20 @@ function Library:Section(params)
                 Listening = nil
             end
 
-            if object.Flag
-                and Library.Controls[object.Flag] == object then
+            Library.Binds[object] = nil
 
-                local flag = object.Flag
+            local flag = object.Flag
 
+            if flag and Library.Controls[flag] == object then
                 Library.Flags[flag] = nil
                 Library.Flags[flag .. "_active"] = nil
 
                 Library.Controls[flag] = nil
                 Library.Elements[flag] = nil
-                Library.SetFlags[flag] = nil
 
+                Library.SetFlags[flag] = nil
                 Library.Colors[flag] = nil
             end
-
-            Library.Binds[object] = nil
         end
 
         table.clear(self.Elements)
@@ -1611,7 +2272,12 @@ function Library:Section(params)
         self.Removed = true
 
         Remove(self.Column.Sections, self)
-        Remove(self.ParentSubPage.Sections, self)
+
+        Remove(
+            self.ParentSubPage.Sections,
+            self
+        )
+
         Remove(Library.Sections, self)
 
         self.Root:Destroy()
@@ -1625,6 +2291,7 @@ function Library:Section(params)
     table.insert(sub.Sections, section)
     table.insert(Library.Sections, section)
 
+    ResizeSection(section)
     UpdateColumn(column)
 
     return section
@@ -1634,23 +2301,34 @@ end
 --// ELEMENT ENGINE
 --// =====================================================
 
+local function Row(section, height)
+    local y = section:Reserve(height)
+
+    return Frame(
+        section.Body,
+
+        O(9, y),
+        O(section.Width - 18, height)
+    )
+end
+
 local function Element(section, kind, params)
-    Counter += 1
-
     local object = {
-        Name = params.Name or kind,
-        Flag = params.Flag,
-
         Kind = kind,
 
+        Name = params.Name or kind,
+
+        Flag = params.Flag,
+
         Section = section,
+
         Window = section.Window,
 
         Callback = params.Callback,
 
         Removed = false,
 
-        _changed = {}
+        Changed = {}
     }
 
     function object:Get()
@@ -1658,7 +2336,7 @@ local function Element(section, kind, params)
     end
 
     function object:OnChanged(callback)
-        table.insert(self._changed, callback)
+        table.insert(self.Changed, callback)
 
         return self
     end
@@ -1685,14 +2363,12 @@ local function Fire(object, value, silent)
         Library.Flags[object.Flag] = value
     end
 
-    if silent then
-        return
-    end
+    if not silent then
+        Safe(object.Callback, value)
 
-    SafeCall(object.Callback, value)
-
-    for _, callback in ipairs(object._changed) do
-        SafeCall(callback, value)
+        for _, callback in ipairs(object.Changed) do
+            Safe(callback, value)
+        end
     end
 end
 
@@ -1714,23 +2390,27 @@ local function Register(object, setter)
     if object.Flag then
         Library.Controls[object.Flag] = object
         Library.Elements[object.Flag] = object
+
         Library.SetFlags[object.Flag] = object.Set
     end
 end
 
-local function Row(section, height)
-    local y = section:Reserve(height)
+function Library:GetFlag(flag)
+    return Library.Flags[flag]
+end
 
-    return Frame(
-        section.Body,
+function Library:SetFlag(flag, value, silent)
+    local setter = Library.SetFlags[flag]
 
-        Offset(9, y),
-        Offset(section.Width - 18, height)
-    )
+    if setter then
+        setter(value, silent)
+    else
+        Library.Flags[flag] = value
+    end
 end
 
 --// =====================================================
---// KEYBIND ENGINE
+--// KEYBINDS
 --// =====================================================
 
 local function ParseKey(value)
@@ -1740,15 +2420,15 @@ local function ParseKey(value)
         return value
     end
 
-    if type(value) == "string" then
-        local name = value:gsub("Enum.KeyCode%.", "")
+    if type(value) == "string" and value ~= "" then
+        local name = value:gsub("Enum%.KeyCode%.", "")
 
-        local success, key = pcall(function()
+        local success, result = pcall(function()
             return Enum.KeyCode[name]
         end)
 
         if success then
-            return key
+            return result
         end
     end
 
@@ -1761,55 +2441,55 @@ local function KeyName(key)
     end
 
     local names = {
-        LeftControl = "LCtrl",
-        RightControl = "RCtrl",
+        LeftControl = "ctrl",
+        RightControl = "ctrl",
 
-        LeftShift = "LShift",
-        RightShift = "RShift",
+        LeftShift = "shift",
+        RightShift = "shift",
 
-        LeftAlt = "LAlt",
-        RightAlt = "RAlt",
+        LeftAlt = "alt",
+        RightAlt = "alt",
 
-        Insert = "Ins",
-        Delete = "Del",
+        Insert = "ins",
+        Delete = "del",
 
-        Return = "Enter"
+        Return = "enter"
     }
 
     return names[key.Name] or key.Name
 end
 
 local function AttachBind(object, row, params, isToggle)
-    object.Mode = params.Mode or "Toggle"
-
     object.Key = ParseKey(
         params.Key
-        or params.DefaultKey
-        or (not isToggle and params.Default)
+            or params.DefaultKey
+            or (not isToggle and params.Default)
     )
 
-    object.Active = false
+    object.Mode = params.Mode or "Toggle"
+
     object.IsToggle = isToggle
+
+    object.Active = false
 
     object.KeyChanged = params.KeyChanged
 
-    local bind = Text(
+    local label = Text(
         row,
 
         "[" .. KeyName(object.Key) .. "]",
 
-        UDim2.new(1, -75, 0, 0),
-        Offset(75, 18),
+        U(1, -75, 0, 0),
+        O(75, 20),
 
         "Gray",
 
         Enum.TextXAlignment.Right
     )
 
-    object.BindLabel = bind
+    label.ZIndex = 8
 
-    local hitbox = Button(bind)
-    hitbox.ZIndex = 8
+    object.BindLabel = label
 
     function object:SetKey(key, silent)
         self.Key = ParseKey(key)
@@ -1817,7 +2497,11 @@ local function AttachBind(object, row, params, isToggle)
         self.BindLabel.Text =
             "[" .. KeyName(self.Key) .. "]"
 
-        Paint(self.BindLabel, "TextColor3", "Gray")
+        Paint(
+            self.BindLabel,
+            "TextColor3",
+            "Gray"
+        )
 
         if not self.IsToggle then
             self.Value = self.Key
@@ -1827,11 +2511,23 @@ local function AttachBind(object, row, params, isToggle)
             end
         end
 
+        if self.IsMenuKey then
+            Library.MenuKey = self.Key
+        end
+
         if not silent then
-            SafeCall(self.KeyChanged, self.Key)
+            Safe(self.KeyChanged, self.Key)
         end
 
         return self
+    end
+
+    function object:GetActive()
+        if self.IsToggle then
+            return self.Value == true
+        end
+
+        return self.Active
     end
 
     function object:SetActive(value, silent)
@@ -1849,16 +2545,8 @@ local function AttachBind(object, row, params, isToggle)
         end
 
         if not silent then
-            SafeCall(self.Callback, value)
+            Safe(self.Callback, value)
         end
-    end
-
-    function object:GetActive()
-        if self.IsToggle then
-            return self.Value == true
-        end
-
-        return self.Active
     end
 
     function object:SetMode(mode)
@@ -1882,21 +2570,24 @@ local function AttachBind(object, row, params, isToggle)
         return self.Mode
     end
 
-    hitbox.Activated:Connect(function()
+    local button = Hit(label)
+
+    button.Activated:Connect(function()
         ClosePopup()
 
-        if Listening and Listening ~= object then
+        if Listening then
             Listening:SetKey(Listening.Key, true)
         end
 
         Listening = object
 
-        bind.Text = "[...]"
-        Paint(bind, "TextColor3", "Accent")
+        label.Text = "[...]"
+
+        Paint(label, "TextColor3", "Accent")
     end)
 
-    hitbox.MouseButton2Click:Connect(function()
-        local popup = OpenPopup(bind, 95, 88)
+    button.MouseButton2Click:Connect(function()
+        local popup = OpenPopup(label, 115, 100)
 
         if not popup then
             return
@@ -1908,20 +2599,20 @@ local function AttachBind(object, row, params, isToggle)
             "Always",
             "Clear"
         }) do
-            local label = Text(
+            local option = Text(
                 popup,
 
                 mode,
 
-                Offset(8, (index - 1) * 21 + 2),
-                Offset(80, 21),
+                O(8, (index - 1) * 24 + 2),
+                O(99, 24),
 
-                mode == object.Mode
+                object.Mode == mode
                     and "Accent"
                     or "Text"
             )
 
-            Button(label).Activated:Connect(function()
+            Hit(option).Activated:Connect(function()
                 if mode == "Clear" then
                     object:SetKey(nil)
                     object:SetActive(false)
@@ -1935,6 +2626,58 @@ local function AttachBind(object, row, params, isToggle)
     end)
 
     Library.Binds[object] = true
+end
+
+function Library:Keybind(params)
+    params = params or {}
+
+    local object = Element(self, "Keybind", params)
+
+    local row = Row(self, 23)
+
+    object.Label = Text(
+        row,
+
+        object.Name,
+
+        O(0, 0),
+        U(1, -80, 0, 20),
+
+        "Text"
+    )
+
+    AttachBind(object, row, params, false)
+
+    Register(object, function(value, silent)
+        object:SetKey(value, silent)
+    end)
+
+    object:Set(params.Key or params.Default, true)
+
+    object:SetActive(object.Mode == "Always", true)
+
+    function object:Clear()
+        self:SetKey(nil)
+        self:SetActive(false)
+    end
+
+    return object
+end
+
+function Library:MenuKeybind(params)
+    params = table.clone(params or {})
+
+    params.Name = params.Name or "menu key"
+
+    params.Flag = params.Flag or "menu_key"
+
+    params.Default = params.Default or Library.MenuKey
+
+    local object = self:Keybind(params)
+
+    object.IsMenuKey = true
+
+    Library.MenuKey = object.Key
 
     return object
 end
@@ -1943,7 +2686,7 @@ end
 --// COLORPICKER
 --// =====================================================
 
-local function CreatePicker(section, row, params, offset)
+local function Picker(section, row, params, offset)
     local object = Element(
         section,
         "Colorpicker",
@@ -1953,25 +2696,25 @@ local function CreatePicker(section, row, params, offset)
     local swatch = Frame(
         row,
 
-        UDim2.new(1, -(offset or 19), 0, 4),
-        Offset(19, 10),
+        U(1, -(offset or 21), 0, 4),
+        O(21, 12),
 
         RGB(255, 255, 255)
     )
 
-    swatch.ZIndex = 8
+    swatch.ZIndex = 10
 
     Border(swatch, "Black")
 
     object.Swatch = swatch
 
-    local updatePicker
+    local redraw
 
-    Register(object, function(color, silent)
-        if type(color) == "string" then
-            local success, result = pcall(function()
+    Register(object, function(value, silent)
+        if type(value) == "string" then
+            local success, color = pcall(function()
                 return Color3.fromHex(
-                    color:gsub("#", "")
+                    value:gsub("#", "")
                 )
             end)
 
@@ -1979,27 +2722,27 @@ local function CreatePicker(section, row, params, offset)
                 return
             end
 
-            color = result
+            value = color
         end
 
-        if typeof(color) ~= "Color3" then
+        if typeof(value) ~= "Color3" then
             return
         end
 
-        swatch.BackgroundColor3 = color
+        swatch.BackgroundColor3 = value
 
         if object.Flag then
-            Library.Colors[object.Flag] = color
+            Library.Colors[object.Flag] = value
         end
 
         if object.Flag == "accent" then
-            Library:ChangeTheme("Accent", color)
+            Library:ChangeTheme("Accent", value)
         end
 
-        Fire(object, color, silent)
+        Fire(object, value, silent)
 
-        if updatePicker then
-            updatePicker(color)
+        if redraw then
+            redraw(value)
         end
     end)
 
@@ -2011,22 +2754,22 @@ local function CreatePicker(section, row, params, offset)
         true
     )
 
-    Button(swatch).Activated:Connect(function()
-        local popup = OpenPopup(swatch, 182, 191)
+    Hit(swatch).Activated:Connect(function()
+        local popup = OpenPopup(swatch, 206, 201)
 
         if not popup then
             return
         end
 
-        local oldColor = object.Value
+        local previousColor = object.Value
 
-        local h, s, v = oldColor:ToHSV()
+        local h, s, v = previousColor:ToHSV()
 
         local sv = Frame(
             popup,
 
-            Offset(8, 8),
-            Offset(140, 112),
+            O(8, 8),
+            O(164, 118),
 
             Color3.fromHSV(h, 1, 1)
         )
@@ -2035,8 +2778,10 @@ local function CreatePicker(section, row, params, offset)
 
         local white = Frame(
             sv,
-            Offset(0, 0),
+
+            O(0, 0),
             UDim2.fromScale(1, 1),
+
             RGB(255, 255, 255)
         )
 
@@ -2046,21 +2791,24 @@ local function CreatePicker(section, row, params, offset)
 
         local black = Frame(
             sv,
-            Offset(0, 0),
+
+            O(0, 0),
             UDim2.fromScale(1, 1),
+
             RGB(0, 0, 0)
         )
 
         New("UIGradient", {
             Rotation = 90,
+
             Transparency = NumberSequence.new(1, 0)
         }, black)
 
         local hue = Frame(
             popup,
 
-            Offset(156, 8),
-            Offset(17, 112),
+            O(180, 8),
+            O(17, 118),
 
             RGB(255, 255, 255)
         )
@@ -2075,6 +2823,7 @@ local function CreatePicker(section, row, params, offset)
 
                 ColorSequenceKeypoint.new(
                     index / 6,
+
                     Color3.fromHSV(index / 6, 1, 1)
                 )
             )
@@ -2082,19 +2831,20 @@ local function CreatePicker(section, row, params, offset)
 
         New("UIGradient", {
             Rotation = 90,
+
             Color = ColorSequence.new(rainbow)
         }, hue)
 
         local cursor = Frame(
             sv,
 
-            Offset(0, 0),
-            Offset(4, 4),
+            O(0, 0),
+            O(4, 4),
 
             RGB(255, 255, 255)
         )
 
-        cursor.AnchorPoint = V2(0.5, 0.5)
+        cursor.AnchorPoint = V(0.5, 0.5)
         cursor.ZIndex = 3
 
         Border(cursor, "Black")
@@ -2102,8 +2852,8 @@ local function CreatePicker(section, row, params, offset)
         local hueCursor = Frame(
             hue,
 
-            Offset(-1, 0),
-            Offset(19, 2),
+            O(-1, 0),
+            O(19, 2),
 
             RGB(255, 255, 255)
         )
@@ -2112,48 +2862,38 @@ local function CreatePicker(section, row, params, offset)
 
         Border(hueCursor, "Black")
 
-        local hex = New("TextBox", {
-            BackgroundColor3 = Library.Theme.Header,
+        local hexField = Field(
+            popup,
 
-            BorderSizePixel = 0,
+            O(8, 135),
+            O(140, 24)
+        )
 
-            Position = Offset(8, 130),
-            Size = Offset(120, 22),
-
-            Font = Library.Settings.Font,
-            TextSize = 14,
-
-            TextColor3 = Library.Theme.Text,
-
-            ClearTextOnFocus = false,
-            Text = ""
-        }, popup)
-
-        Border(hex, "Border")
+        local hex = Input(hexField, "#ffffff")
 
         local previous = Frame(
             popup,
 
-            Offset(136, 130),
-            Offset(37, 22),
+            O(155, 135),
+            O(42, 24),
 
-            oldColor
+            previousColor
         )
 
         Border(previous, "Black")
 
-        local rgbLabel = Text(
+        local rgb = Text(
             popup,
 
             "",
 
-            Offset(8, 158),
-            Offset(165, 23),
+            O(8, 168),
+            O(190, 22),
 
             "Secondary"
         )
 
-        updatePicker = function(color)
+        local function Refresh(color)
             if not popup.Parent then
                 return
             end
@@ -2175,18 +2915,12 @@ local function CreatePicker(section, row, params, offset)
                 1 - v
             )
 
-            hueCursor.Position = UDim2.new(
-                0,
-                -1,
+            hueCursor.Position = U(0, -1, h, -1)
 
-                h,
-                -1
-            )
+            hex.Text = "#" .. color:ToHex()
 
-            hex.Text = "#" .. color:ToHex():upper()
-
-            rgbLabel.Text = string.format(
-                "RGB: %d, %d, %d",
+            rgb.Text = string.format(
+                "%d, %d, %d",
 
                 math.round(color.R * 255),
                 math.round(color.G * 255),
@@ -2194,11 +2928,15 @@ local function CreatePicker(section, row, params, offset)
             )
         end
 
-        PopupCleanup = function()
-            updatePicker = nil
-        end
+        redraw = Refresh
 
-        updatePicker(object.Value)
+        popup.Destroying:Connect(function()
+            if redraw == Refresh then
+                redraw = nil
+            end
+        end)
+
+        Refresh(object.Value)
 
         DragControl(sv, function(position)
             s = math.clamp(
@@ -2234,14 +2972,11 @@ local function CreatePicker(section, row, params, offset)
 
         hex.FocusLost:Connect(function()
             object:Set(hex.Text)
-
-            if updatePicker then
-                updatePicker(object.Value)
-            end
+            Refresh(object.Value)
         end)
 
-        Button(previous).Activated:Connect(function()
-            object:Set(oldColor)
+        Hit(previous).Activated:Connect(function()
+            object:Set(previousColor)
         end)
     end)
 
@@ -2251,22 +2986,22 @@ end
 function Library:Colorpicker(params)
     params = params or {}
 
-    local row = Row(self, 21)
+    local row = Row(self, 23)
 
-    local object = CreatePicker(
+    local object = Picker(
         self,
         row,
         params,
-        19
+        21
     )
 
     object.Label = Text(
         row,
 
-        params.Name or "Color",
+        object.Name,
 
-        Offset(0, 0),
-        UDim2.new(1, -28, 0, 18),
+        O(0, 0),
+        U(1, -30, 0, 20),
 
         "Text"
     )
@@ -2285,16 +3020,17 @@ function Library:Toggle(params)
 
     local object = Element(self, "Toggle", params)
 
-    local row = Row(self, 21)
+    local row = Row(self, 23)
 
     object.Root = row
+
     object.Colorpickers = {}
 
     local checkbox = Frame(
         row,
 
-        Offset(0, 4),
-        Offset(10, 10),
+        O(0, 4),
+        O(12, 12),
 
         "Checkbox"
     )
@@ -2304,41 +3040,39 @@ function Library:Toggle(params)
     local fill = Frame(
         checkbox,
 
-        Offset(1, 1),
-        Offset(8, 8),
+        O(1, 1),
+        O(10, 10),
 
         RGB(255, 255, 255)
     )
 
     Accent(fill)
 
-    local colors = params.Colors or {}
+    local colors = table.clone(params.Colors or {})
 
     if params.Color or params.Colorpicker then
-        colors = table.clone(colors)
-
         table.insert(colors, {
             Flag = params.ColorFlag,
 
             Default = typeof(params.Color) == "Color3"
                 and params.Color
-                or Library.Theme.Accent
+                or Theme.Accent
         })
     end
 
     local hasBind = params.Bind ~= false
 
-    local rightSpace =
-        (hasBind and 58 or 0)
-        + #colors * 25
+    local rightSpace = (hasBind and 75 or 0)
+        + #colors * 27
 
     object.Label = Text(
         row,
 
         object.Name,
 
-        Offset(17, 0),
-        UDim2.new(1, -17 - rightSpace, 0, 18),
+        O(19, 0),
+
+        U(1, -19 - rightSpace, 0, 20),
 
         "Gray"
     )
@@ -2350,6 +3084,7 @@ function Library:Toggle(params)
 
         Paint(
             object.Label,
+
             "TextColor3",
 
             value and "Text" or "Gray"
@@ -2360,11 +3095,11 @@ function Library:Toggle(params)
 
     object:Set(params.Default == true, true)
 
-    Button(
+    Hit(
         row,
 
-        Offset(0, 0),
-        UDim2.new(1, -rightSpace, 0, 18)
+        O(0, 0),
+        U(1, -rightSpace, 0, 20)
     ).Activated:Connect(function()
         object:Set(not object.Value)
     end)
@@ -2373,16 +3108,16 @@ function Library:Toggle(params)
         AttachBind(object, row, params, true)
     end
 
-    for index, colorParams in ipairs(colors) do
-        local picker = CreatePicker(
+    for index, color in ipairs(colors) do
+        local picker = Picker(
             self,
 
             row,
-            colorParams,
+            color,
 
-            (hasBind and 60 or 0)
-                + 19
-                + (index - 1) * 25
+            (hasBind and 78 or 0)
+                + 21
+                + (index - 1) * 27
         )
 
         table.insert(object.Colorpickers, picker)
@@ -2404,20 +3139,18 @@ function Library:Slider(params)
 
     local object = Element(self, "Slider", params)
 
-    local row = Row(self, 36)
+    local row = Row(self, 40)
 
     local minimum = tonumber(params.Min) or 0
     local maximum = tonumber(params.Max) or 100
 
-    if maximum < minimum then
+    if minimum > maximum then
         minimum, maximum = maximum, minimum
     end
 
     local decimals = math.clamp(
         math.floor(
-            params.Decimals
-                or params.Rounding
-                or 0
+            params.Decimals or params.Rounding or 0
         ),
 
         0,
@@ -2425,8 +3158,6 @@ function Library:Slider(params)
     )
 
     local multiplier = 10 ^ decimals
-
-    local suffix = params.Suffix or ""
 
     object.Min = minimum
     object.Max = maximum
@@ -2436,8 +3167,8 @@ function Library:Slider(params)
 
         object.Name,
 
-        Offset(0, 0),
-        UDim2.new(1, -70, 0, 17),
+        O(0, 0),
+        U(1, -95, 0, 20),
 
         "Text"
     )
@@ -2447,8 +3178,8 @@ function Library:Slider(params)
 
         "",
 
-        UDim2.new(1, -100, 0, 0),
-        Offset(100, 17),
+        U(1, -100, 0, 0),
+        O(100, 20),
 
         "Secondary",
 
@@ -2458,8 +3189,8 @@ function Library:Slider(params)
     local bar = Frame(
         row,
 
-        Offset(0, 20),
-        UDim2.new(1, 0, 0, 8),
+        O(0, 24),
+        U(1, 0, 0, 8),
 
         "Slider"
     )
@@ -2469,7 +3200,7 @@ function Library:Slider(params)
     local fill = Frame(
         bar,
 
-        Offset(0, 0),
+        O(0, 0),
         UDim2.fromScale(0, 1),
 
         RGB(255, 255, 255)
@@ -2494,15 +3225,15 @@ function Library:Slider(params)
 
         local percent = maximum == minimum
             and 0
-            or (value - minimum) / (maximum - minimum)
+            or (value - minimum)
+                / (maximum - minimum)
 
         fill.Size = UDim2.fromScale(percent, 1)
 
         valueLabel.Text = string.format(
             "%." .. decimals .. "f",
-
             value
-        ) .. suffix
+        ) .. (params.Suffix or "")
 
         Fire(object, value, silent)
     end)
@@ -2550,19 +3281,19 @@ local function CreateList(section, params, searchMode)
         math.floor(params.VisibleRows or 5)
     )
 
-    local rowHeight = searchMode
-        and 51 + visibleRows * 21
-        or 47
+    local height = searchMode
+        and 58 + visibleRows * 24
+        or 53
 
-    local row = Row(section, rowHeight)
+    local row = Row(section, height)
 
     object.Label = Text(
         row,
 
         object.Name,
 
-        Offset(0, 0),
-        UDim2.new(1, 0, 0, 17),
+        O(0, 0),
+        U(1, 0, 0, 20),
 
         "Text"
     )
@@ -2570,8 +3301,8 @@ local function CreateList(section, params, searchMode)
     local field = Field(
         row,
 
-        Offset(0, 19),
-        UDim2.new(1, 0, 0, 20)
+        O(0, 23),
+        U(1, 0, 0, 23)
     )
 
     local display
@@ -2600,7 +3331,7 @@ local function CreateList(section, params, searchMode)
             and search.Text:lower()
             or ""
 
-        local index = 0
+        local count = 0
 
         for _, item in ipairs(object.Items) do
             local name = tostring(item)
@@ -2609,7 +3340,6 @@ local function CreateList(section, params, searchMode)
                 or string.find(
                     name:lower(),
                     query,
-
                     1,
                     true
                 ) then
@@ -2619,8 +3349,8 @@ local function CreateList(section, params, searchMode)
                 local option = Frame(
                     list,
 
-                    Offset(0, index * 21),
-                    UDim2.new(1, 0, 0, 21),
+                    O(0, count * 24),
+                    U(1, 0, 0, 24),
 
                     selected
                         and "DropdownSelected"
@@ -2632,49 +3362,51 @@ local function CreateList(section, params, searchMode)
 
                     name,
 
-                    Offset(7, 0),
-                    UDim2.new(1, -14, 1, 0),
+                    O(7, 0),
+                    U(1, -14, 1, 0),
 
                     selected
                         and "Accent"
                         or "DropdownText"
                 )
 
-                local hitbox = Button(option)
+                local button = Hit(option)
 
-                hitbox.MouseEnter:Connect(function()
+                button.MouseEnter:Connect(function()
                     if not Selected(item) then
                         Paint(
                             option,
+
                             "BackgroundColor3",
                             "DropdownHover"
                         )
                     end
                 end)
 
-                hitbox.MouseLeave:Connect(function()
+                button.MouseLeave:Connect(function()
                     if not Selected(item) then
                         Paint(
                             option,
+
                             "BackgroundColor3",
                             "DropdownBackground"
                         )
                     end
                 end)
 
-                hitbox.Activated:Connect(function()
+                button.Activated:Connect(function()
                     if object.Multi then
                         local values = table.clone(
                             object.Value or {}
                         )
 
-                        local found = table.find(
+                        local index = table.find(
                             values,
                             item
                         )
 
-                        if found then
-                            table.remove(values, found)
+                        if index then
+                            table.remove(values, index)
                         else
                             table.insert(values, item)
                         end
@@ -2689,48 +3421,30 @@ local function CreateList(section, params, searchMode)
                     end
                 end)
 
-                index += 1
+                count += 1
             end
         end
 
-        list.CanvasSize = Offset(0, index * 21)
+        list.CanvasSize = O(0, count * 24)
 
         list.ScrollBarThickness =
-            index * 21 > list.Size.Y.Offset
+            count * 24 > list.Size.Y.Offset
             and 2 or 0
     end
 
     if searchMode then
-        search = New("TextBox", {
-            BackgroundTransparency = 1,
+        search = Input(
+            field,
 
-            Position = Offset(6, 0),
-            Size = UDim2.new(1, -12, 1, 0),
-
-            Font = Library.Settings.Font,
-            TextSize = 14,
-
-            Text = "",
-
-            PlaceholderText = params.Placeholder
-                or "Search...",
-
-            TextColor3 = Library.Theme.Text,
-            PlaceholderColor3 = Library.Theme.Gray,
-
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ClearTextOnFocus = false
-        }, field)
+            params.Placeholder or "search..."
+        )
 
         list = Scroll(
             row,
 
-            Offset(0, 43),
+            O(0, 51),
 
-            UDim2.new(
-                1, 0,
-                0, visibleRows * 21
-            )
+            U(1, 0, 0, visibleRows * 24)
         )
 
         list.BackgroundTransparency = 0
@@ -2758,10 +3472,10 @@ local function CreateList(section, params, searchMode)
         display = Text(
             field,
 
-            "None",
+            "none",
 
-            Offset(7, 0),
-            UDim2.new(1, -28, 1, 0),
+            O(7, 0),
+            U(1, -31, 1, 0),
 
             "DropdownText"
         )
@@ -2771,14 +3485,15 @@ local function CreateList(section, params, searchMode)
 
             "▼",
 
-            UDim2.new(1, -18, 0, 0),
-            Offset(14, 20),
+            U(1, -20, 0, 0),
+            O(16, 23),
 
             "Gray",
+
             Enum.TextXAlignment.Center
         )
 
-        Button(field).Activated:Connect(function()
+        Hit(field).Activated:Connect(function()
             local count = math.max(
                 1,
 
@@ -2791,12 +3506,9 @@ local function CreateList(section, params, searchMode)
             local popup = OpenPopup(
                 field,
 
-                math.max(
-                    100,
-                    field.AbsoluteSize.X
-                ),
+                math.max(110, field.AbsoluteSize.X),
 
-                count * 21 + 4
+                count * 24 + 4
             )
 
             if not popup then
@@ -2806,17 +3518,18 @@ local function CreateList(section, params, searchMode)
             list = Scroll(
                 popup,
 
-                Offset(2, 2),
+                O(2, 2),
 
-                UDim2.new(
-                    1, -4,
-                    0, count * 21
-                )
+                U(1, -4, 0, count * 24)
             )
 
-            PopupCleanup = function()
-                list = nil
-            end
+            local currentList = list
+
+            popup.Destroying:Connect(function()
+                if list == currentList then
+                    list = nil
+                end
+            end)
 
             Render()
         end)
@@ -2824,38 +3537,38 @@ local function CreateList(section, params, searchMode)
 
     Register(object, function(value, silent)
         if object.Multi then
-            local selected = {}
+            local result = {}
 
             if type(value) == "table" then
                 for _, item in ipairs(value) do
                     if table.find(object.Items, item)
-                        and not table.find(selected, item) then
+                        and not table.find(result, item) then
 
-                        table.insert(selected, item)
+                        table.insert(result, item)
                     end
                 end
             end
 
-            value = selected
+            value = result
         elseif not table.find(object.Items, value) then
             value = nil
         end
 
         if display then
             if object.Multi then
-                local names = {}
+                local values = {}
 
                 for _, item in ipairs(value) do
-                    table.insert(names, tostring(item))
+                    table.insert(values, tostring(item))
                 end
 
-                display.Text = #names > 0
-                    and table.concat(names, ", ")
-                    or "None"
+                display.Text = #values > 0
+                    and table.concat(values, ", ")
+                    or "none"
             else
                 display.Text = value ~= nil
                     and tostring(value)
-                    or "None"
+                    or "none"
             end
         end
 
@@ -2931,13 +3644,13 @@ function Library:Button(params)
 
     local object = Element(self, "Button", params)
 
-    local row = Row(self, 28)
+    local row = Row(self, 31)
 
     local field = Field(
         row,
 
-        Offset(0, 1),
-        UDim2.new(1, 0, 0, 21)
+        O(0, 1),
+        U(1, 0, 0, 23)
     )
 
     object.Label = Text(
@@ -2945,7 +3658,7 @@ function Library:Button(params)
 
         object.Name,
 
-        Offset(0, 0),
+        O(0, 0),
         UDim2.fromScale(1, 1),
 
         "Text",
@@ -2953,13 +3666,13 @@ function Library:Button(params)
         Enum.TextXAlignment.Center
     )
 
-    local hitbox = Button(field)
-
     function object:Press()
-        SafeCall(self.Callback)
+        Safe(self.Callback)
     end
 
-    hitbox.MouseEnter:Connect(function()
+    local button = Hit(field)
+
+    button.MouseEnter:Connect(function()
         Paint(
             object.Label,
             "TextColor3",
@@ -2967,7 +3680,7 @@ function Library:Button(params)
         )
     end)
 
-    hitbox.MouseLeave:Connect(function()
+    button.MouseLeave:Connect(function()
         Paint(
             object.Label,
             "TextColor3",
@@ -2975,7 +3688,7 @@ function Library:Button(params)
         )
     end)
 
-    hitbox.Activated:Connect(function()
+    button.Activated:Connect(function()
         object:Press()
     end)
 
@@ -2983,7 +3696,7 @@ function Library:Button(params)
 end
 
 --// =====================================================
---// LABEL
+--// LABEL / SEPARATOR
 --// =====================================================
 
 function Library:Label(params)
@@ -2997,15 +3710,15 @@ function Library:Label(params)
 
     local object = Element(self, "Label", params)
 
-    local row = Row(self, 20)
+    local row = Row(self, 23)
 
     object.Label = Text(
         row,
 
         params.Text or object.Name,
 
-        Offset(0, 0),
-        UDim2.new(1, 0, 0, 18),
+        O(0, 0),
+        U(1, 0, 0, 20),
 
         params.Color or "Secondary"
     )
@@ -3016,10 +3729,7 @@ function Library:Label(params)
         Fire(object, tostring(value), silent)
     end)
 
-    object:Set(
-        params.Text or object.Name,
-        true
-    )
+    object:Set(params.Text or object.Name, true)
 
     object.SetText = object.Set
 
@@ -3033,13 +3743,13 @@ function Library:Label(params)
 end
 
 function Library:Separator()
-    local row = Row(self, 12)
+    local row = Row(self, 13)
 
     return Frame(
         row,
 
-        Offset(0, 5),
-        UDim2.new(1, 0, 0, 1),
+        O(0, 6),
+        U(1, 0, 0, 1),
 
         "Border"
     )
@@ -3054,15 +3764,15 @@ function Library:Textbox(params)
 
     local object = Element(self, "Textbox", params)
 
-    local row = Row(self, 47)
+    local row = Row(self, 53)
 
     object.Label = Text(
         row,
 
         object.Name,
 
-        Offset(0, 0),
-        UDim2.new(1, 0, 0, 17),
+        O(0, 0),
+        U(1, 0, 0, 20),
 
         "Text"
     )
@@ -3070,31 +3780,15 @@ function Library:Textbox(params)
     local field = Field(
         row,
 
-        Offset(0, 19),
-        UDim2.new(1, 0, 0, 20)
+        O(0, 23),
+        U(1, 0, 0, 23)
     )
 
-    local input = New("TextBox", {
-        BackgroundTransparency = 1,
+    local input = Input(
+        field,
 
-        Position = Offset(6, 0),
-        Size = UDim2.new(1, -12, 1, 0),
-
-        Font = Library.Settings.Font,
-        TextSize = 14,
-
-        Text = "",
-
-        PlaceholderText = params.Placeholder or "...",
-
-        TextColor3 = Library.Theme.Text,
-
-        PlaceholderColor3 = Library.Theme.Gray,
-
-        TextXAlignment = Enum.TextXAlignment.Left,
-
-        ClearTextOnFocus = false
-    }, field)
+        params.Placeholder or "..."
+    )
 
     Register(object, function(value, silent)
         value = tostring(value or "")
@@ -3117,88 +3811,17 @@ Library.TextBox = Library.Textbox
 Library.Input = Library.Textbox
 
 --// =====================================================
---// KEYBIND
---// =====================================================
-
-function Library:Keybind(params)
-    params = params or {}
-
-    local object = Element(self, "Keybind", params)
-
-    local row = Row(self, 21)
-
-    object.Label = Text(
-        row,
-
-        object.Name,
-
-        Offset(0, 0),
-        UDim2.new(1, -78, 0, 18),
-
-        "Text"
-    )
-
-    AttachBind(object, row, params, false)
-
-    Register(object, function(value, silent)
-        object:SetKey(value, silent)
-    end)
-
-    object:Set(
-        params.Key or params.Default,
-        true
-    )
-
-    object:SetActive(
-        object.Mode == "Always",
-        true
-    )
-
-    function object:Clear()
-        self:Set(nil)
-        self:SetActive(false)
-    end
-
-    return object
-end
-
-function Library:MenuKeybind(params)
-    params = table.clone(params or {})
-
-    params.Name = params.Name or "Menu key"
-    params.Flag = params.Flag or "menu_key"
-
-    params.Default = params.Default or Library.MenuKey
-
-    local original = params.KeyChanged
-
-    params.KeyChanged = function(key)
-        Library.MenuKey = key
-
-        SafeCall(original, key)
-    end
-
-    local object = self:Keybind(params)
-
-    object.IsMenuKey = true
-
-    Library.MenuKey = object.Key
-
-    return object
-end
-
---// =====================================================
 --// INPUT MANAGER
 --// =====================================================
 
-function Library:SetUIVisible(visible)
-    Library.UIVisible = visible == true
+function Library:SetUIVisible(value)
+    Library.UIVisible = value == true
 
     ClosePopup()
 
     for _, window in ipairs(Library.Windows) do
-        window.Root.Visible = Library.UIVisible
-            and window.Visible
+        window.Root.Visible =
+            window.Visible and Library.UIVisible
     end
 end
 
@@ -3207,8 +3830,11 @@ Library:Connect(UIS.InputBegan, function(input, processed)
         return
     end
 
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType ==
+        Enum.UserInputType.MouseButton1
+
+        or input.UserInputType ==
+            Enum.UserInputType.Touch then
 
         if Popup
             and not Inside(Popup, input.Position)
@@ -3218,7 +3844,9 @@ Library:Connect(UIS.InputBegan, function(input, processed)
         end
     end
 
-    if input.UserInputType ~= Enum.UserInputType.Keyboard then
+    if input.UserInputType ~=
+        Enum.UserInputType.Keyboard then
+
         return
     end
 
@@ -3244,13 +3872,11 @@ Library:Connect(UIS.InputBegan, function(input, processed)
         ClosePopup()
     end
 
-    if UIS:GetFocusedTextBox() or processed then
+    if processed or UIS:GetFocusedTextBox() then
         return
     end
 
-    if Library.MenuKey
-        and input.KeyCode == Library.MenuKey then
-
+    if input.KeyCode == Library.MenuKey then
         Library:SetUIVisible(not Library.UIVisible)
 
         return
@@ -3262,12 +3888,10 @@ Library:Connect(UIS.InputBegan, function(input, processed)
             and object.Key == input.KeyCode then
 
             if object.Mode == "Toggle" then
-                object:SetActive(not object:GetActive())
-
-            elseif object.Mode == "Hold" then
-                object:SetActive(true)
-
-            elseif object.Mode == "Always" then
+                object:SetActive(
+                    not object:GetActive()
+                )
+            else
                 object:SetActive(true)
             end
         end
@@ -3279,20 +3903,22 @@ Library:Connect(UIS.InputChanged, function(input)
         return
     end
 
-    if Dragging.Owner and not Dragging.Owner.Parent then
+    if not Dragging.Owner.Parent then
         Dragging = nil
         return
     end
 
     local original = Dragging.Input
 
-    if original.UserInputType == Enum.UserInputType.Touch then
+    if original.UserInputType ==
+        Enum.UserInputType.Touch then
+
         if input == original then
             Dragging.Callback(input.Position)
         end
 
-    elseif input.UserInputType
-        == Enum.UserInputType.MouseMovement then
+    elseif input.UserInputType ==
+        Enum.UserInputType.MouseMovement then
 
         Dragging.Callback(input.Position)
     end
@@ -3301,14 +3927,16 @@ end)
 Library:Connect(UIS.InputEnded, function(input)
     if Dragging then
         if input == Dragging.Input
-            or input.UserInputType
-                == Enum.UserInputType.MouseButton1 then
+            or input.UserInputType ==
+                Enum.UserInputType.MouseButton1 then
 
             Dragging = nil
         end
     end
 
-    if input.UserInputType == Enum.UserInputType.Keyboard then
+    if input.UserInputType ==
+        Enum.UserInputType.Keyboard then
+
         for object in pairs(Library.Binds) do
             if object.Mode == "Hold"
                 and object.Key == input.KeyCode then
@@ -3323,7 +3951,9 @@ Library:Connect(UIS.WindowFocusReleased, function()
     Dragging = nil
 
     for object in pairs(Library.Binds) do
-        if object.Mode == "Hold" and object:GetActive() then
+        if object.Mode == "Hold"
+            and object:GetActive() then
+
             object:SetActive(false)
         end
     end
@@ -3354,8 +3984,8 @@ function Library:Watermark(params)
     object.Root = Frame(
         EnsureScreen(),
 
-        params.Position or Offset(15, 15),
-        Offset(250, 24),
+        params.Position or O(15, 15),
+        O(300, 28),
 
         "Main"
     )
@@ -3367,8 +3997,8 @@ function Library:Watermark(params)
     Frame(
         object.Root,
 
-        Offset(0, 0),
-        UDim2.new(1, 0, 0, 2),
+        O(0, 0),
+        U(1, 0, 0, 2),
 
         "Accent"
     )
@@ -3378,8 +4008,8 @@ function Library:Watermark(params)
 
         object.Name,
 
-        Offset(8, 1),
-        UDim2.new(1, -16, 1, -1),
+        O(9, 1),
+        U(1, -18, 1, -1),
 
         "Text"
     )
@@ -3403,11 +4033,13 @@ function Library:Watermark(params)
     end
 
     function object:Refresh(fps, ping)
-        local values = {
+        local fields = {
             name = self.Name,
+
             time = os.date("%H:%M:%S"),
 
             fps = tostring(fps) .. " fps",
+
             ping = tostring(ping) .. " ms",
 
             user = Player.Name
@@ -3416,22 +4048,23 @@ function Library:Watermark(params)
         local result = {}
 
         for _, field in ipairs(self.Fields) do
-            if values[field] then
-                table.insert(result, values[field])
+            if fields[field] then
+                table.insert(result, fields[field])
             end
         end
 
-        local value = table.concat(result, "  |  ")
+        local value = table.concat(result, " | ")
+
+        self.Root.Size = O(
+            TextWidth(value) + 22,
+            28
+        )
 
         self.Label.Text = value
-
-        self.Root.Size = Offset(
-            TextWidth(value) + 18,
-            24
-        )
     end
 
     object:SetVisible(params.Visible ~= false)
+
     object:SetFields(object.Fields)
 
     object:Refresh(0, 0)
@@ -3452,13 +4085,15 @@ function Library:KeybindList(params)
         Library.BindListObject.Root:Destroy()
     end
 
-    local object = {}
+    local object = {
+        Rows = {}
+    }
 
     object.Root = Frame(
         EnsureScreen(),
 
-        params.Position or Offset(15, 180),
-        Offset(180, 24),
+        params.Position or O(15, 180),
+        O(230, 28),
 
         "Main"
     )
@@ -3470,8 +4105,8 @@ function Library:KeybindList(params)
     local header = Frame(
         object.Root,
 
-        Offset(0, 0),
-        Offset(180, 23),
+        O(0, 0),
+        O(230, 26),
 
         "Header"
     )
@@ -3481,8 +4116,8 @@ function Library:KeybindList(params)
 
         params.Name or "ayanami.ray / binds",
 
-        Offset(8, 0),
-        Offset(164, 23),
+        O(8, 0),
+        O(214, 26),
 
         "Text"
     )
@@ -3490,30 +4125,21 @@ function Library:KeybindList(params)
     Frame(
         header,
 
-        Offset(0, 22),
-        Offset(180, 1),
+        O(0, 25),
+        O(230, 1),
 
         "Accent"
     )
 
-    object.Body = Frame(
-        object.Root,
-
-        Offset(0, 24),
-        Offset(180, 0)
-    )
-
     Draggable(header, object.Root)
 
-    function object:SetVisible(visible)
-        self.Root.Visible = visible == true
+    function object:SetVisible(value)
+        self.Root.Visible = value == true
 
         Library.Flags.show_binds = self.Root.Visible
     end
 
     function object:Refresh()
-        self.Body:ClearAllChildren()
-
         local count = 0
 
         for bind in pairs(Library.Binds) do
@@ -3521,46 +4147,70 @@ function Library:KeybindList(params)
                 and not bind.IsMenuKey
                 and bind:GetActive() then
 
-                Text(
-                    self.Body,
-
-                    bind.Name,
-
-                    Offset(8, count * 19),
-                    Offset(112, 19),
-
-                    "Text"
-                )
-
-                Text(
-                    self.Body,
-
-                    "[" .. KeyName(bind.Key) .. "]",
-
-                    Offset(120, count * 19),
-                    Offset(52, 19),
-
-                    "Accent",
-
-                    Enum.TextXAlignment.Right
-                )
-
                 count += 1
+
+                local row = self.Rows[count]
+
+                if not row then
+                    local root = Frame(
+                        self.Root,
+
+                        O(0, 28 + (count - 1) * 23),
+                        O(230, 23)
+                    )
+
+                    row = {
+                        Root = root,
+
+                        Name = Text(
+                            root,
+
+                            "",
+
+                            O(8, 0),
+                            O(140, 23),
+
+                            "Text"
+                        ),
+
+                        Key = Text(
+                            root,
+
+                            "",
+
+                            O(150, 0),
+                            O(72, 23),
+
+                            "Accent",
+
+                            Enum.TextXAlignment.Right
+                        )
+                    }
+
+                    self.Rows[count] = row
+                end
+
+                row.Root.Visible = true
+
+                row.Name.Text = bind.Name
+
+                row.Key.Text =
+                    "[" .. KeyName(bind.Key) .. "]"
             end
         end
 
-        self.Body.Size = Offset(
-            180,
-            count * 19
-        )
+        for index = count + 1, #self.Rows do
+            self.Rows[index].Root.Visible = false
+        end
 
-        self.Root.Size = Offset(
-            180,
-            27 + count * 19
+        self.Root.Size = O(
+            230,
+            30 + count * 23
         )
     end
 
     object:SetVisible(params.Visible ~= false)
+
     object:Refresh()
 
     Library.BindListObject = object
@@ -3574,21 +4224,15 @@ end
 
 local function UpdateNotifications()
     for index, object in ipairs(Library.Notifications) do
-        Tween(
-            object.Root,
+        Tween(object.Root, {
+            Position = U(
+                1,
+                -object.Width - 15,
 
-            {
-                Position = UDim2.new(
-                    1,
-                    -object.Width - 15,
-
-                    0,
-                    15 + (index - 1) * 35
-                )
-            },
-
-            0.18
-        )
+                0,
+                15 + (index - 1) * 39
+            )
+        })
     end
 end
 
@@ -3598,27 +4242,30 @@ function Library:Notification(message, duration, color)
     end
 
     message = tostring(message)
-    duration = math.max(0.1, tonumber(duration) or 3)
 
     local width = math.clamp(
         TextWidth(message) + 25,
 
-        145,
-        420
+        155,
+        math.max(155, Viewport().X - 30)
     )
 
     local object = {
         Width = width,
 
         Start = os.clock(),
-        Duration = duration
+
+        Duration = math.max(
+            0.1,
+            tonumber(duration) or 3
+        )
     }
 
     object.Root = Frame(
         EnsureScreen(),
 
-        UDim2.new(1, 10, 0, 15),
-        Offset(width, 27),
+        U(1, 10, 0, 15),
+        O(width, 31),
 
         "Main"
     )
@@ -3632,8 +4279,8 @@ function Library:Notification(message, duration, color)
 
         message,
 
-        Offset(9, 0),
-        Offset(width - 18, 25),
+        O(10, 0),
+        O(width - 20, 29),
 
         "Text"
     )
@@ -3641,8 +4288,8 @@ function Library:Notification(message, duration, color)
     object.Progress = Frame(
         object.Root,
 
-        Offset(0, 25),
-        Offset(width, 2),
+        O(0, 29),
+        O(width, 2),
 
         color or "Accent"
     )
@@ -3657,7 +4304,7 @@ end
 Library.Notify = Library.Notification
 
 --// =====================================================
---// CONFIG SYSTEM
+--// CONFIGURATION
 --// =====================================================
 
 local function Encode(value)
@@ -3687,17 +4334,18 @@ local function Encode(value)
         }
 
     elseif kind == "table" then
-        local output = {}
+        local result = {}
 
         for key, item in pairs(value) do
-            output[key] = Encode(item)
+            result[key] = Encode(item)
         end
 
-        return output
+        return result
+    end
 
-    elseif kind == "string"
-        or kind == "number"
-        or kind == "boolean" then
+    if kind == "string"
+        or kind == "boolean"
+        or kind == "number" then
 
         return value
     end
@@ -3717,7 +4365,7 @@ local function Decode(value)
         return ParseKey(value.Value)
 
     elseif value.__type == "UDim2" then
-        return UDim2.new(
+        return U(
             value.XS,
             value.XO,
 
@@ -3743,6 +4391,10 @@ function Library:GetConfig()
 
         Binds = {},
         Windows = {},
+
+        PixelFont = Settings.PixelFont,
+
+        PixelLowercase = Settings.PixelLowercase,
 
         MenuKey = Library.MenuKey
             and Library.MenuKey.Name
@@ -3819,6 +4471,16 @@ function Library:LoadConfig(json, silent)
             Library.MenuKey = ParseKey(data.MenuKey)
         end
 
+        if data.PixelFont ~= nil then
+            Library:SetPixelFont(data.PixelFont)
+        end
+
+        if data.PixelLowercase ~= nil then
+            Library:SetPixelLowercase(
+                data.PixelLowercase
+            )
+        end
+
         for index, info in ipairs(data.Windows or {}) do
             local window = Library.Windows[index]
 
@@ -3837,9 +4499,8 @@ function Library:LoadConfig(json, silent)
 
         if watermark then
             if data.WatermarkPosition then
-                watermark.Root.Position = Decode(
-                    data.WatermarkPosition
-                )
+                watermark.Root.Position =
+                    Decode(data.WatermarkPosition)
             end
 
             if flags.watermark ~= nil then
@@ -3857,9 +4518,8 @@ function Library:LoadConfig(json, silent)
 
         if binds then
             if data.BindPosition then
-                binds.Root.Position = Decode(
-                    data.BindPosition
-                )
+                binds.Root.Position =
+                    Decode(data.BindPosition)
             end
 
             if flags.show_binds ~= nil then
@@ -3873,7 +4533,7 @@ function Library:LoadConfig(json, silent)
     if not success then
         warn(
             "[ayanami.ray] Config error: "
-                .. tostring(result)
+            .. tostring(result)
         )
     end
 
@@ -3905,15 +4565,15 @@ function Library:DeleteConfig(name)
 end
 
 function Library:GetConfigs()
-    local configs = {}
+    local result = {}
 
     for name in pairs(Library.Configs) do
-        table.insert(configs, name)
+        table.insert(result, name)
     end
 
-    table.sort(configs)
+    table.sort(result)
 
-    return configs
+    return result
 end
 
 --// =====================================================
@@ -3925,13 +4585,13 @@ local frames = 0
 
 local lastViewport = Viewport()
 
-Library:Connect(RunService.RenderStepped, function(deltaTime)
+Library:Connect(RunService.RenderStepped, function(dt)
     if Library.Destroyed then
         return
     end
 
+    elapsed += dt
     frames += 1
-    elapsed += deltaTime
 
     local now = os.clock()
 
@@ -3940,14 +4600,14 @@ Library:Connect(RunService.RenderStepped, function(deltaTime)
 
         local percent = math.clamp(
             (now - object.Start) / object.Duration,
+
             0,
             1
         )
 
-        object.Progress.Size = UDim2.new(
+        object.Progress.Size = U(
             1 - percent,
             0,
-
             0,
             2
         )
@@ -3970,8 +4630,8 @@ Library:Connect(RunService.RenderStepped, function(deltaTime)
 
     local fps = math.round(frames / elapsed)
 
-    frames = 0
     elapsed = 0
+    frames = 0
 
     local viewport = Viewport()
 
@@ -4019,16 +4679,16 @@ function Library:Exit(fromDestroying)
 
     Library.Destroyed = true
 
-    Dragging = nil
     Listening = nil
+    Dragging = nil
 
     ClosePopup()
 
     for _, callback in ipairs(Library.UnloadCallbacks) do
-        SafeCall(callback)
+        Safe(callback)
     end
 
-    for connection in pairs(Library.Connections) do
+    for _, connection in ipairs(Library.Connections) do
         connection:Disconnect()
     end
 
@@ -4040,10 +4700,21 @@ function Library:Exit(fromDestroying)
 
     Library.Screen = nil
 
+    Pixel.Enabled = false
+
+    if Atlas then
+        Atlas:Destroy()
+        Atlas = nil
+    end
+
+    AtlasContent = nil
+    Pixel.Atlas = nil
+
     Library.WatermarkObject = nil
     Library.BindListObject = nil
 
-    table.clear(Library.Connections)
+    table.clear(Pixel.Renderers)
+    table.clear(Pixel.Metrics)
 
     table.clear(Library.Windows)
     table.clear(Library.Pages)
@@ -4055,16 +4726,16 @@ function Library:Exit(fromDestroying)
     table.clear(Library.Controls)
     table.clear(Library.Elements)
 
-    table.clear(Library.Colors)
     table.clear(Library.Binds)
+    table.clear(Library.Colors)
+
+    table.clear(Library.Connections)
+    table.clear(Library.UnloadCallbacks)
 
     table.clear(Library.Notifications)
-    table.clear(Library.UnloadCallbacks)
 end
 
 Library.Unload = Library.Exit
 Library.Destroy = Library.Exit
-
---// Export
 
 return Library
