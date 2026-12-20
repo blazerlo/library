@@ -50,6 +50,7 @@ local Library = {
 
     Pages = {},
     Sections = {},
+    Windows = {},
 
     ActivePicker = nil,
     ActiveSettings = nil,
@@ -59,7 +60,7 @@ local Library = {
     MenuKey = Enum.KeyCode.Insert,
 
     Animation = {
-        Enabled = true,
+        Enabled = false,
         Time = 0.2,
         Offset = 4,
         Style = Enum.EasingStyle.Quad,
@@ -69,7 +70,7 @@ local Library = {
     Settings = {
         Width = 630,
         Height = 445,
-        PixelFont = true,
+        PixelFont = false,
         PixelBold = true,
         PixelOutline = true,
         ColorPicker = {
@@ -932,7 +933,12 @@ local function OpenPopup(target, width, height, plain)
     PopupTarget = target
 
     local position = target.AbsolutePosition
-    local main = Main.AbsolutePosition
+    local mainObject = target
+    while mainObject and mainObject.Name ~= "Main" do
+        mainObject = mainObject.Parent
+    end
+    mainObject = mainObject or Main
+    local main = mainObject.AbsolutePosition
 
     local x = math.floor((position.X - main.X) / ScaleValue)
     local y = math.floor(
@@ -947,7 +953,7 @@ local function OpenPopup(target, width, height, plain)
     x = math.clamp(x, 5, 625 - width)
     y = math.clamp(y, 5, 440 - height)
 
-    Popup = Frame(Main, x, y, width, height, Theme.DropdownBackground)
+    Popup = Frame(mainObject, x, y, width, height, Theme.DropdownBackground)
     Popup.Name = "Popup"
     Popup.Active = true
     Popup.ZIndex = 100
@@ -1789,7 +1795,7 @@ end
 --========================================================--
 
 local function SelectSubtab(subtab, force)
-    if CurrentSubtab == subtab and not force then
+    if subtab.Tab.Window.CurrentSubtab == subtab and not force then
         return
     end
 
@@ -1797,11 +1803,12 @@ local function SelectSubtab(subtab, force)
     StopListening()
     CancelAnimation()
 
-    if CurrentSubtab then
-        CurrentSubtab.Page.Visible = false
+    local cur = subtab.Tab.Window.CurrentSubtab
+    if cur then
+        cur.Page.Visible = false
     end
 
-    CurrentSubtab = subtab
+    subtab.Tab.Window.CurrentSubtab = subtab
     subtab.Tab.SelectedSubtab = subtab
 
     for _, item in ipairs(subtab.Tab.Subtabs) do
@@ -1817,16 +1824,16 @@ local function SelectSubtab(subtab, force)
 end
 
 local function SelectTab(tab)
-    if CurrentTab == tab then
+    if tab.Window.CurrentTab == tab then
         return
     end
 
     ClosePopup()
     StopListening()
 
-    CurrentTab = tab
+    tab.Window.CurrentTab = tab
 
-    for _, item in ipairs(WindowObj.Pages) do
+    for _, item in ipairs(tab.Window.Pages) do
         local selected = item == tab
 
         item.Side.Visible = selected
@@ -1848,10 +1855,6 @@ end
 
 function Library:Window(params)
     params = params or {}
-
-    if Screen then
-        Screen:Destroy()
-    end
 
     EnsureScreen()
 
@@ -1895,29 +1898,26 @@ function Library:Window(params)
         Type = "Window",
         Name = params.Name or "ayanami.ray",
         Instance = Main,
-        Items = { Topbar = Topbar, Sidebar = Sidebar, ContentArea = ContentArea, Footer = Footer },
+        Items = { Main = Main, Topbar = Topbar, Sidebar = Sidebar, ContentArea = ContentArea, Footer = Footer },
         Pages = {},
         TabX = 102,
     }
 
     WindowObj = Window
+    Library.Windows[#Library.Windows + 1] = Window
     CurrentTab = nil
     CurrentSubtab = nil
 
     function Window:SetVisible(bool)
-        Main.Visible = bool and true or false
-
-        if Main.Visible and CurrentSubtab then
-            AnimatePage(CurrentSubtab.Page)
-        end
+        self.Instance.Visible = bool and true or false
     end
 
     function Window:Toggle()
-        self:SetVisible(not Main.Visible)
+        self:SetVisible(not self.Instance.Visible)
     end
 
     function Window:Center()
-        Main.Position = UDim2.fromScale(0.5, 0.5)
+        self.Instance.Position = UDim2.fromScale(0.5, 0.5)
     end
 
     return setmetatable(Window, Library)
@@ -1935,7 +1935,7 @@ function Library:Page(params)
         SelectedSubtab = nil,
     }
 
-    local root = Frame(Topbar, self.TabX, 1, params.Width or 60, 22, Theme.Header)
+    local root = Frame(self.Items.Topbar, self.TabX, 1, params.Width or 60, 22, Theme.Header)
     root.BackgroundTransparency = 1
 
     Page.Label = Text(root, Page.Name, 0, 0, params.Width or 60, 22,
@@ -1951,23 +1951,23 @@ function Library:Page(params)
     end)
 
     button.MouseEnter:Connect(function()
-        if CurrentTab ~= Page then
+        if Page.Window.CurrentTab ~= Page then
             Page.Label.TextColor3 = Theme.Secondary
         end
     end)
 
     button.MouseLeave:Connect(function()
-        if CurrentTab ~= Page then
+        if Page.Window.CurrentTab ~= Page then
             Page.Label.TextColor3 = Theme.Gray
         end
     end)
 
     self.TabX += (params.Width or 60)
 
-    Page.Side = Frame(Sidebar, 0, 0, 122, 379, Theme.Section)
+    Page.Side = Frame(self.Items.Sidebar, 0, 0, 122, 379, Theme.Section)
     Page.Side.Visible = false
 
-    Page.Container = Frame(ContentArea, 0, 0, 477, 379, Theme.Main)
+    Page.Container = Frame(self.Items.ContentArea, 0, 0, 477, 379, Theme.Main)
     Page.Container.Visible = false
     Page.Container.BackgroundTransparency = 1
 
@@ -2033,13 +2033,13 @@ function Library:SubPage(params)
     end)
 
     click.MouseEnter:Connect(function()
-        if CurrentSubtab ~= Page then
+        if Page.Tab.Window.CurrentSubtab ~= Page then
             Page.Label.TextColor3 = Theme.Secondary
         end
     end)
 
     click.MouseLeave:Connect(function()
-        if CurrentSubtab ~= Page then
+        if Page.Tab.Window.CurrentSubtab ~= Page then
             Page.Label.TextColor3 = Theme.Gray
         end
     end)
@@ -2048,7 +2048,7 @@ function Library:SubPage(params)
 
     table.insert(self.Subtabs, Page)
 
-    if #self.Subtabs == 1 and self == CurrentTab then
+    if #self.Subtabs == 1 and self == self.Window.CurrentTab then
         SelectSubtab(Page, true)
     end
 
@@ -3152,10 +3152,8 @@ UIS.InputBegan:Connect(function(input, processed)
 
     if input.KeyCode == Library.MenuKey and Main then
         ClosePopup()
-        Main.Visible = not Main.Visible
-
-        if Main.Visible and CurrentSubtab then
-            AnimatePage(CurrentSubtab.Page)
+        for _, win in ipairs(Library.Windows) do
+            win:SetVisible(not win.Instance.Visible)
         end
 
         return
