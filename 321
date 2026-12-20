@@ -1,421 +1,376 @@
 --========================================================--
 --                     ayanami.ray                         --
---                  standalone interface                  --
+--        library format (lib.ray.luau style port)         --
+--========================================================--
+--
+-- API (совпадает с lib.ray.luau):
+--
+--   local Library = loadstring(game:HttpGet("..."))()
+--
+--   local Window = Library:Window({ Name = "ayanami.ray" })
+--   local Page   = Window:Page({ Name = "Main" })
+--   local Sub    = Page:SubPage({ Name = "General" })
+--   local Sec    = Sub:Section({ Name = "Section", Side = 1 })
+--
+--   Sec:Toggle({    Name = "Toggle", Flag = "toggle", Default = false, Callback = print })
+--   Sec:Slider({    Name = "Slider", Flag = "slider", Min = 0, Max = 100, Default = 50, Suffix = "%" })
+--   Sec:Dropdown({  Name = "Dropdown", Flag = "dropdown", Items = { "A", "B" }, Default = "A" })
+--   Sec:Keybind({   Name = "Keybind", Flag = "keybind", Default = Enum.KeyCode.X })
+--   Sec:Colorpicker({ Name = "Color", Flag = "color", Default = Color3.fromRGB(172,146,230) })
+--   Sec:Button({    Name = "Button", Callback = function() print("click") end })
+--   Sec:Label({     Name = "Label" })
+--   Sec:Searchbox({ Name = "Search", Flag = "search", Items = { "A", "B" } })
+--   Sec:Separator()
+--
+--   Library:Watermark({ Name = "ayanami.ray", Fields = { "name", "time", "fps" } })
+--   Library:KeybindList({ Visible = true })
+--   Library:Notification("Title", 3, Color3.fromRGB(172,146,230))
+--
+--   local json = Library:GetConfig()
+--   Library:LoadConfig(json)
+--   Library:ChangeTheme("Accent", Color3.fromRGB(115,163,245))
+--   Library:Exit()
+--
 --========================================================--
 
-local Players = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
-local AssetService = game:GetService("AssetService")
-local TextService = game:GetService("TextService")
+local Library = {
+    Flags = {},
+    SetFlags = {},
+    Colors = {},
+    Binds = {},
+    Controls = {},
+    BindLabels = {},
+    BindNames = {},
+    Configs = {},
 
-local Player = Players.LocalPlayer
-local PlayerGui = Player:WaitForChild("PlayerGui")
+    Connections = {},
+    Threads = {},
+    ThemingStuff = {},
+    ThemeMap = {},
 
-local RGB = Color3.fromRGB
-local Offset = UDim2.fromOffset
-local V2 = Vector2.new
+    Pages = {},
+    Sections = {},
 
---========================================================--
--- SETTINGS
---========================================================--
-
-local Settings = {
-    Width = 630,
-    Height = 445,
+    ActivePicker = nil,
+    ActiveSettings = nil,
+    UIVisible = true,
+    WindowOpenState = true,
 
     MenuKey = Enum.KeyCode.Insert,
 
-    PixelFont = true,
-    PixelBold = true,
-    PixelOutline = true,
-
     Animation = {
         Enabled = true,
-        Duration = 0.2,
+        Time = 0.2,
         Offset = 4,
         Style = Enum.EasingStyle.Quad,
         Direction = Enum.EasingDirection.Out,
     },
 
-    ColorPicker = {
-        ButtonWidth = 19,
-        ButtonHeight = 10,
-        CursorSize = 3,
+    Settings = {
+        Width = 630,
+        Height = 445,
+        PixelFont = true,
+        PixelBold = true,
+        PixelOutline = true,
+        ColorPicker = {
+            ButtonWidth = 19,
+            ButtonHeight = 10,
+            CursorSize = 3,
+        },
+    },
+
+    Theme = {
+        Main             = Color3.fromRGB(5, 5, 6),
+        Background       = Color3.fromRGB(7, 7, 8),
+        Section          = Color3.fromRGB(8, 8, 9),
+        Header           = Color3.fromRGB(13, 13, 15),
+        Border           = Color3.fromRGB(27, 27, 30),
+        Black            = Color3.fromRGB(2, 2, 3),
+        Text             = Color3.fromRGB(240, 240, 244),
+        Gray             = Color3.fromRGB(94, 94, 101),
+        Secondary        = Color3.fromRGB(148, 148, 157),
+        Accent           = Color3.fromRGB(172, 146, 230),
+        Checkbox         = Color3.fromRGB(27, 27, 30),
+        Slider           = Color3.fromRGB(24, 24, 27),
+        DropdownTop      = Color3.fromRGB(27, 27, 29),
+        DropdownBottom   = Color3.fromRGB(15, 15, 17),
+        DropdownBackground = Color3.fromRGB(13, 13, 15),
+        DropdownBorder   = Color3.fromRGB(3, 3, 4),
+        DropdownSelected = Color3.fromRGB(32, 30, 38),
+        DropdownHover    = Color3.fromRGB(23, 23, 27),
+        DropdownText     = Color3.fromRGB(240, 240, 243),
+        DropdownDisabled = Color3.fromRGB(95, 95, 102),
     },
 }
 
-local Theme = {
-    Main = RGB(5, 5, 6),
-    Background = RGB(7, 7, 8),
-    Section = RGB(8, 8, 9),
-    Header = RGB(13, 13, 15),
-
-    Border = RGB(27, 27, 30),
-    Black = RGB(2, 2, 3),
-
-    Text = RGB(240, 240, 244),
-    Gray = RGB(94, 94, 101),
-    Secondary = RGB(148, 148, 157),
-
-    Accent = RGB(172, 146, 230),
-
-    Checkbox = RGB(27, 27, 30),
-    Slider = RGB(24, 24, 27),
-
-    DropdownTop = RGB(27, 27, 29),
-    DropdownBottom = RGB(15, 15, 17),
-    DropdownBackground = RGB(13, 13, 15),
-    DropdownBorder = RGB(3, 3, 4),
-    DropdownSelected = RGB(32, 30, 38),
-    DropdownHover = RGB(23, 23, 27),
-    DropdownText = RGB(240, 240, 243),
-    DropdownDisabled = RGB(95, 95, 102),
-}
+Library.__index = Library
 
 --========================================================--
--- CLEANUP
+-- SERVICES / SHORTHAND
 --========================================================--
 
-for _, object in ipairs(PlayerGui:GetChildren()) do
-    if object.Name == "AyanamiRay"
-        or object.Name == "PandoraUI"
-        or object.Name == "FrostUI" then
+local Players        = game:GetService("Players")
+local UIS            = game:GetService("UserInputService")
+local TweenService   = game:GetService("TweenService")
+local RunService     = game:GetService("RunService")
+local AssetService   = game:GetService("AssetService")
+local TextService    = game:GetService("TextService")
+local CoreGui        = game:GetService("CoreGui")
+local HttpService    = game:GetService("HttpService")
+local GuiService     = game:GetService("GuiService")
 
-        object:Destroy()
+local LocalPlayer = Players.LocalPlayer
+
+local RGB    = Color3.fromRGB
+local Offset = UDim2.fromOffset
+local V2     = Vector2.new
+
+local Flags       = Library.Flags
+local Colors      = Library.Colors
+local Binds       = Library.Binds
+local Controls    = Library.Controls
+local Configs     = Library.Configs
+local BindLabels  = Library.BindLabels
+local BindNames   = Library.BindNames
+local Connections = Library.Connections
+
+local Theme     = Library.Theme
+local Settings  = Library.Settings
+local Animation = Library.Animation
+
+-- forward declarations (используются методами до определения)
+local SetAccent        = function() end
+local UpdateBindLabel  = function() end
+local RefreshBinds     = function() end
+local UpdateWatermark  = function() end
+
+local GuiInset = 0
+pcall(function()
+    GuiInset = GuiService:GetGuiInset().Y
+end)
+
+--========================================================--
+-- CORE METHODS (lib.ray.luau style)
+--========================================================--
+
+function Library:Create(class, props)
+    local inst = Instance.new(class)
+    local parent
+
+    for property, value in pairs(props or {}) do
+        if property == "Parent" then
+            parent = value
+        elseif property == "Name" then
+            inst.Name = "\0"
+        elseif property == "FontFace" then
+            inst.FontFace = Library.Font or value
+        elseif property == "TextSize" then
+            inst.TextSize = Library.FontSize or value
+        elseif class == "TextButton" and property == "AutoButtonColor" then
+            inst.AutoButtonColor = false
+        elseif class == "TextButton" and property == "Text" then
+            inst.Text = ""
+        else
+            inst[property] = value
+        end
     end
+
+    if parent then
+        inst.Parent = parent
+    end
+
+    return setmetatable({
+        Class = class,
+        Instance = inst,
+        Properties = props or {},
+    }, Library)
 end
 
---========================================================--
--- STORAGE
---========================================================--
+function Library:Connect(signal, callback)
+    local connection
 
-local Flags = {}
-local Colors = {}
-local Binds = {}
-local Controls = {}
-local Configs = {}
-
-local BindLabels = {}
-local BindNames = {}
-local ColorObjects = {}
-
-local Connections = {}
-local Tabs = {}
-
-local AccentObjects = setmetatable({}, {__mode = "k"})
-local AccentGradients = setmetatable({}, {__mode = "k"})
-
-local CurrentTab
-local CurrentSubtab
-local ActiveTween
-
-local Popup
-local PopupTarget
-local Listening
-local Dragging
-
-local ScaleValue = 1
-
-local RefreshBinds = function() end
-local UpdateWatermark = function() end
-local UpdateBindLabel = function() end
-
-local function Connect(signal, callback)
-    local connection = signal:Connect(callback)
+    if self.Instance and self.Instance[signal] then
+        connection = self.Instance[signal]:Connect(callback)
+    else
+        connection = signal:Connect(callback)
+    end
 
     table.insert(Connections, connection)
-
     return connection
 end
 
---========================================================--
--- BASE FUNCTIONS
---========================================================--
-
-local function New(class, properties)
-    local object = Instance.new(class)
-
-    if object:IsA("GuiObject") then
-        object.AutoLocalize = false
+function Library:Tween(properties, info, raw)
+    local object = self and self.Instance or raw
+    if not object then
+        return
     end
 
-    for property, value in pairs(properties) do
-        if property ~= "Parent" then
-            object[property] = value
+    info = info or TweenInfo.new(
+        Animation.Time,
+        Animation.Style,
+        Animation.Direction
+    )
+
+    local tween = TweenService:Create(object, info, properties)
+    tween:Play()
+    return tween
+end
+
+function Library:SafeCall(fn, ...)
+    local args = { ... }
+    local success, result = pcall(fn, table.unpack(args))
+
+    if not success then
+        warn("[ayanami.ray] " .. tostring(result))
+        return false, result
+    end
+
+    return success, result
+end
+
+function Library:AddToTheme(properties)
+    local object = self and self.Instance or self
+    if not object then
+        return self
+    end
+
+    local data = { Item = object, Properties = properties }
+
+    for property, key in pairs(properties) do
+        if type(key) == "string" and Theme[key] ~= nil then
+            object[property] = Theme[key]
+        elseif type(key) == "function" then
+            object[property] = key()
+        else
+            object[property] = key
         end
     end
 
-    object.Parent = properties.Parent
-
-    return object
+    table.insert(Library.ThemingStuff, data)
+    Library.ThemeMap[object] = data
+    return self
 end
 
-local function Frame(parent, x, y, w, h, color)
-    return New("Frame", {
-        Parent = parent,
+function Library:ChangeItemTheme(properties)
+    local object = self and self.Instance or self
+    local data = object and Library.ThemeMap[object]
 
-        Position = Offset(x, y),
-        Size = Offset(w, h),
-
-        BackgroundColor3 = color or Theme.Background,
-        BorderSizePixel = 0,
-    })
-end
-
-local function Border(parent, color, thickness)
-    return New("UIStroke", {
-        Parent = parent,
-
-        Color = color or Theme.Border,
-        Thickness = thickness or 1,
-
-        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        LineJoinMode = Enum.LineJoinMode.Miter,
-    })
-end
-
-local function Round(parent)
-    return New("UICorner", {
-        Parent = parent,
-        CornerRadius = UDim.new(1, 0),
-    })
-end
-
-local function Button(parent, x, y, w, h)
-    return New("TextButton", {
-        Parent = parent,
-
-        Position = Offset(x, y),
-        Size = Offset(w, h),
-
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-
-        Text = "",
-        AutoButtonColor = false,
-
-        ZIndex = 10,
-    })
-end
-
-local function Sequence(a, b)
-    if typeof(a) ~= "Color3" then
-        a = Theme.DropdownTop
+    if not data then
+        return self
     end
 
-    if typeof(b) ~= "Color3" then
-        b = Theme.DropdownBottom
-    end
-
-    return ColorSequence.new({
-        ColorSequenceKeypoint.new(0, a),
-        ColorSequenceKeypoint.new(1, b),
-    })
+    data.Properties = properties
+    return self
 end
 
-local function Gradient(parent, top, bottom, rotation)
-    parent.BackgroundColor3 = RGB(255, 255, 255)
+function Library:ChangeTheme(key, color)
+    Theme[key] = color
 
-    return New("UIGradient", {
-        Parent = parent,
-
-        Color = Sequence(top, bottom),
-        Rotation = rotation or 90,
-    })
-end
-
-local function AccentSequence()
-    return ColorSequence.new({
-        ColorSequenceKeypoint.new(
-            0,
-            Theme.Accent:Lerp(RGB(255, 255, 255), 0.32)
-        ),
-
-        ColorSequenceKeypoint.new(
-            0.5,
-            Theme.Accent
-        ),
-
-        ColorSequenceKeypoint.new(
-            1,
-            Theme.Accent:Lerp(RGB(0, 0, 0), 0.43)
-        ),
-    })
-end
-
-local function AccentFrame(parent, x, y, w, h)
-    local object = Frame(parent, x, y, w, h, Theme.Accent)
-
-    AccentObjects[object] = true
-
-    return object
-end
-
-local function AccentGradient(parent)
-    parent.BackgroundColor3 = RGB(255, 255, 255)
-
-    local gradient = New("UIGradient", {
-        Parent = parent,
-        Rotation = 90,
-        Color = AccentSequence(),
-    })
-
-    AccentGradients[gradient] = true
-
-    return gradient
-end
-
-local function Glow(parent, x, y, w, h)
-    local glow = AccentFrame(parent, x, y, w, h)
-
-    glow.BackgroundTransparency = 0.89
-
-    New("UIGradient", {
-        Parent = glow,
-
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0),
-            NumberSequenceKeypoint.new(1, 1),
-        }),
-
-        Rotation = 0,
-    })
-
-    return glow
-end
-
-local function SetAccent(color)
-    Theme.Accent = color
-
-    for object in pairs(AccentObjects) do
-        if object.Parent then
-            object.BackgroundColor3 = color
+    for _, item in ipairs(Library.ThemingStuff) do
+        for property, value in pairs(item.Properties) do
+            if value == key then
+                item.Item[property] = color
+            elseif type(value) == "function" and value() == key then
+                item.Item[property] = color
+            end
         end
     end
 
-    for gradient in pairs(AccentGradients) do
-        if gradient.Parent then
-            gradient.Color = AccentSequence()
-        end
+    if key == "Accent" then
+        SetAccent(color)
+    end
+end
+
+function Library:MakeDraggable(handle, target)
+    handle = handle and handle.Instance or handle
+    target = target and target.Instance or target
+    if not handle or not target then
+        return
     end
 
-    RefreshBinds()
+    local dragging = false
+    local dragStart = Vector3.zero
+    local startPos = UDim2.new()
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then
+            return
+        end
+
+        dragging = true
+        dragStart = input.Position
+        startPos = target.Position
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        if not dragging then
+            return
+        end
+
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement then
+            return
+        end
+
+        local delta = input.Position - dragStart
+
+        target.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end)
 end
 
 --========================================================--
--- SCREEN
---========================================================--
-
-local Screen = New("ScreenGui", {
-    Parent = PlayerGui,
-
-    Name = "AyanamiRay",
-
-    IgnoreGuiInset = true,
-    ResetOnSpawn = false,
-    AutoLocalize = false,
-
-    DisplayOrder = 100,
-
-    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-})
-
---========================================================--
--- PIXEL FONT
+-- PIXEL FONT (из 321)
 --========================================================--
 
 local Glyphs = {
-    A={14,17,17,31,17,17,17},
-    B={30,17,17,30,17,17,30},
-    C={15,16,16,16,16,16,15},
-    D={30,17,17,17,17,17,30},
-    E={31,16,16,30,16,16,31},
-    F={31,16,16,30,16,16,16},
-    G={15,16,16,23,17,17,15},
-    H={17,17,17,31,17,17,17},
-    I={14,4,4,4,4,4,14},
-    J={7,2,2,2,2,18,12},
-    K={17,18,20,24,20,18,17},
-    L={16,16,16,16,16,16,31},
-    M={17,27,21,21,17,17,17},
-    N={17,25,21,19,17,17,17},
-    O={14,17,17,17,17,17,14},
-    P={30,17,17,30,16,16,16},
-    Q={14,17,17,17,21,18,13},
-    R={30,17,17,30,20,18,17},
-    S={15,16,16,14,1,1,30},
-    T={31,4,4,4,4,4,4},
-    U={17,17,17,17,17,17,14},
-    V={17,17,17,17,17,10,4},
-    W={17,17,17,21,21,21,10},
-    X={17,17,10,4,10,17,17},
-    Y={17,17,10,4,4,4,4},
-    Z={31,1,2,4,8,16,31},
+    A={14,17,17,31,17,17,17}, B={30,17,17,30,17,17,30}, C={15,16,16,16,16,16,15},
+    D={30,17,17,17,17,17,30}, E={31,16,16,30,16,16,31}, F={31,16,16,30,16,16,16},
+    G={15,16,16,23,17,17,15}, H={17,17,17,31,17,17,17}, I={14,4,4,4,4,4,14},
+    J={7,2,2,2,2,18,12}, K={17,18,20,24,20,18,17}, L={16,16,16,16,16,16,31},
+    M={17,27,21,21,17,17,17}, N={17,25,21,19,17,17,17}, O={14,17,17,17,17,17,14},
+    P={30,17,17,30,16,16,16}, Q={14,17,17,17,21,18,13}, R={30,17,17,30,20,18,17},
+    S={15,16,16,14,1,1,30}, T={31,4,4,4,4,4,4}, U={17,17,17,17,17,17,14},
+    V={17,17,17,17,17,10,4}, W={17,17,17,21,21,21,10}, X={17,17,10,4,10,17,17},
+    Y={17,17,10,4,4,4,4}, Z={31,1,2,4,8,16,31},
 
-    a={0,0,14,1,15,17,15},
-    b={16,16,30,17,17,17,30},
-    c={0,0,15,16,16,16,15},
-    d={1,1,15,17,17,17,15},
-    e={0,0,14,17,31,16,15},
-    f={6,8,8,30,8,8,8},
-    g={0,0,15,17,17,15,1,14},
-    h={16,16,30,17,17,17,17},
-    i={4,0,12,4,4,4,14},
-    j={2,0,6,2,2,2,18,12},
-    k={16,16,18,20,24,20,18},
-    l={12,4,4,4,4,4,14},
-    m={0,0,26,21,21,21,21},
-    n={0,0,30,17,17,17,17},
-    o={0,0,14,17,17,17,14},
-    p={0,0,30,17,17,30,16,16},
-    q={0,0,15,17,17,15,1,1},
-    r={0,0,22,25,16,16,16},
-    s={0,0,15,16,14,1,30},
-    t={8,8,30,8,8,9,6},
-    u={0,0,17,17,17,17,15},
-    v={0,0,17,17,17,10,4},
-    w={0,0,17,17,21,21,10},
-    x={0,0,17,10,4,10,17},
-    y={0,0,17,17,17,15,1,14},
-    z={0,0,31,2,4,8,31},
+    a={0,0,14,1,15,17,15}, b={16,16,30,17,17,17,30}, c={0,0,15,16,16,16,15},
+    d={1,1,15,17,17,17,15}, e={0,0,14,17,31,16,15}, f={6,8,8,30,8,8,8},
+    g={0,0,15,17,17,15,1,14}, h={16,16,30,17,17,17,17}, i={4,0,12,4,4,4,14},
+    j={2,0,6,2,2,2,18,12}, k={16,16,18,20,24,20,18}, l={12,4,4,4,4,4,14},
+    m={0,0,26,21,21,21,21}, n={0,0,30,17,17,17,17}, o={0,0,14,17,17,17,14},
+    p={0,0,30,17,17,30,16,16}, q={0,0,15,17,17,15,1,1}, r={0,0,22,25,16,16,16},
+    s={0,0,15,16,14,1,30}, t={8,8,30,8,8,9,6}, u={0,0,17,17,17,17,15},
+    v={0,0,17,17,17,10,4}, w={0,0,17,17,21,21,10}, x={0,0,17,10,4,10,17},
+    y={0,0,17,17,17,15,1,14}, z={0,0,31,2,4,8,31},
 
-    ["0"]={14,17,19,21,25,17,14},
-    ["1"]={4,12,4,4,4,4,14},
-    ["2"]={14,17,1,2,4,8,31},
-    ["3"]={30,1,1,14,1,1,30},
-    ["4"]={2,6,10,18,31,2,2},
-    ["5"]={31,16,16,30,1,1,30},
-    ["6"]={14,16,16,30,17,17,14},
-    ["7"]={31,1,2,4,8,8,8},
-    ["8"]={14,17,17,14,17,17,14},
-    ["9"]={14,17,17,15,1,1,14},
+    ["0"]={14,17,19,21,25,17,14}, ["1"]={4,12,4,4,4,4,14},
+    ["2"]={14,17,1,2,4,8,31}, ["3"]={30,1,1,14,1,1,30},
+    ["4"]={2,6,10,18,31,2,2}, ["5"]={31,16,16,30,1,1,30},
+    ["6"]={14,16,16,30,17,17,14}, ["7"]={31,1,2,4,8,8,8},
+    ["8"]={14,17,17,14,17,17,14}, ["9"]={14,17,17,15,1,1,14},
 
-    ["."]={0,0,0,0,0,6,6},
-    [","]={0,0,0,0,0,6,6,4},
-    [":"]={0,6,6,0,6,6,0},
-    [";"]={0,6,6,0,6,6,4},
-    ["-"]={0,0,0,31,0,0,0},
-    ["_"]={0,0,0,0,0,0,31},
-    ["+"]={0,4,4,31,4,4,0},
-    ["="]={0,0,31,0,31,0,0},
-    ["["]={14,8,8,8,8,8,14},
-    ["]"]={14,2,2,2,2,2,14},
-    ["("]={2,4,8,8,8,4,2},
-    [")"]={8,4,2,2,2,4,8},
-    ["%"]={25,25,2,4,8,19,19},
-    ["/"]={1,1,2,4,8,16,16},
-    ["\\"]={16,16,8,4,2,1,1},
-    ["|"]={4,4,4,4,4,4,4},
-    ["#"]={10,31,10,10,31,10,0},
-    ["!"]={4,4,4,4,4,0,4},
-    ["?"]={14,17,1,2,4,0,4},
-    ["<"]={1,2,4,8,4,2,1},
-    [">"]={16,8,4,2,4,8,16},
-    ["*"]={0,21,14,31,14,21,0},
-    ["'"]={4,4,8,0,0,0,0},
-    [" "]={0,0,0,0,0,0,0},
+    ["."]={0,0,0,0,0,6,6}, [","]={0,0,0,0,0,6,6,4}, [":"]={0,6,6,0,6,6,0},
+    [";"]={0,6,6,0,6,6,4}, ["-"]={0,0,0,31,0,0,0}, ["_"]={0,0,0,0,0,0,31},
+    ["+"]={0,4,4,31,4,4,0}, ["="]={0,0,31,0,31,0,0},
+    ["["]={14,8,8,8,8,8,14}, ["]"]={14,2,2,2,2,2,14},
+    ["("]={2,4,8,8,8,4,2}, [")"]={8,4,2,2,2,4,8},
+    ["%"]={25,25,2,4,8,19,19}, ["/"]={1,1,2,4,8,16,16},
+    ["\\"]={16,16,8,4,2,1,1}, ["|"]={4,4,4,4,4,4,4},
+    ["#"]={10,31,10,10,31,10,0}, ["!"]={4,4,4,4,4,0,4},
+    ["?"]={14,17,1,2,4,0,4}, ["<"]={1,2,4,8,4,2,1},
+    [">"]={16,8,4,2,4,8,16}, ["*"]={0,21,14,31,14,21,0},
+    ["'"]={4,4,8,0,0,0,0}, [" "]={0,0,0,0,0,0,0},
 }
 
 local Atlas
@@ -428,17 +383,13 @@ if Settings.PixelFont then
         local width = 160
         local height = 91
 
-        Atlas = AssetService:CreateEditableImage({
-            Size = V2(width, height),
-        })
-
+        Atlas = AssetService:CreateEditableImage({ Size = V2(width, height) })
         assert(Atlas, "EditableImage unavailable")
 
         local pixels = buffer.create(width * height * 4)
 
         local function PutPixel(x, y, white)
-            if x < 0 or y < 0
-                or x >= width or y >= height then
+            if x < 0 or y < 0 or x >= width or y >= height then
                 return
             end
 
@@ -460,7 +411,7 @@ if Settings.PixelFont then
             GlyphPositions[char] = V2(sx, sy)
 
             local points = {}
-            local rows = {1,2,3,3,4,5,5,6,7,8}
+            local rows = { 1, 2, 3, 3, 4, 5, 5, 6, 7, 8 }
 
             for row, sourceRow in ipairs(rows) do
                 local mask = glyph[sourceRow] or 0
@@ -472,10 +423,10 @@ if Settings.PixelFont then
                         local x = sx + column + 2
                         local y = sy + row
 
-                        table.insert(points, {x, y})
+                        table.insert(points, { x, y })
 
                         if Settings.PixelBold then
-                            table.insert(points, {x + 1, y})
+                            table.insert(points, { x + 1, y })
                         end
                     end
                 end
@@ -485,11 +436,7 @@ if Settings.PixelFont then
                 for _, point in ipairs(points) do
                     for dx = -1, 1 do
                         for dy = -1, 1 do
-                            PutPixel(
-                                point[1] + dx,
-                                point[2] + dy,
-                                false
-                            )
+                            PutPixel(point[1] + dx, point[2] + dy, false)
                         end
                     end
                 end
@@ -502,12 +449,7 @@ if Settings.PixelFont then
             index += 1
         end
 
-        Atlas:WritePixelsBuffer(
-            Vector2.zero,
-            V2(width, height),
-            pixels
-        )
-
+        Atlas:WritePixelsBuffer(Vector2.zero, V2(width, height), pixels)
         AtlasContent = Content.fromObject(Atlas)
     end)
 end
@@ -529,10 +471,7 @@ local function TextWidth(value)
 
     if not PixelReady then
         return math.ceil(TextService:GetTextSize(
-            value,
-            14,
-            Enum.Font.SourceSansBold,
-            V2(10000, 30)
+            value, 14, Enum.Font.SourceSansBold, V2(10000, 30)
         ).X)
     end
 
@@ -545,32 +484,166 @@ local function TextWidth(value)
     return result
 end
 
+--========================================================--
+-- LOW LEVEL GUI HELPERS (из 321)
+--========================================================--
+
+local function New(class, properties)
+    local object = Instance.new(class)
+
+    if object:IsA("GuiObject") then
+        object.AutoLocalize = false
+    end
+
+    for property, value in pairs(properties) do
+        if property ~= "Parent" then
+            object[property] = value
+        end
+    end
+
+    object.Parent = properties.Parent
+    return object
+end
+
+local function Frame(parent, x, y, w, h, color)
+    return New("Frame", {
+        Parent = parent,
+        Position = Offset(x, y),
+        Size = Offset(w, h),
+        BackgroundColor3 = color or Theme.Background,
+        BorderSizePixel = 0,
+    })
+end
+
+local function Border(parent, color, thickness)
+    return New("UIStroke", {
+        Parent = parent,
+        Color = color or Theme.Border,
+        Thickness = thickness or 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        LineJoinMode = Enum.LineJoinMode.Miter,
+    })
+end
+
+local function Round(parent)
+    return New("UICorner", { Parent = parent, CornerRadius = UDim.new(1, 0) })
+end
+
+local function Button(parent, x, y, w, h)
+    return New("TextButton", {
+        Parent = parent,
+        Position = Offset(x, y),
+        Size = Offset(w, h),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 10,
+    })
+end
+
+local function Sequence(a, b)
+    if typeof(a) ~= "Color3" then a = Theme.DropdownTop end
+    if typeof(b) ~= "Color3" then b = Theme.DropdownBottom end
+
+    return ColorSequence.new({
+        ColorSequenceKeypoint.new(0, a),
+        ColorSequenceKeypoint.new(1, b),
+    })
+end
+
+local function Gradient(parent, top, bottom, rotation)
+    parent.BackgroundColor3 = RGB(255, 255, 255)
+
+    return New("UIGradient", {
+        Parent = parent,
+        Color = Sequence(top, bottom),
+        Rotation = rotation or 90,
+    })
+end
+
+local AccentObjects = setmetatable({}, { __mode = "k" })
+local AccentGradients = setmetatable({}, { __mode = "k" })
+
+local function AccentSequence()
+    return ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Theme.Accent:Lerp(RGB(255, 255, 255), 0.32)),
+        ColorSequenceKeypoint.new(0.5, Theme.Accent),
+        ColorSequenceKeypoint.new(1, Theme.Accent:Lerp(RGB(0, 0, 0), 0.43)),
+    })
+end
+
+local function AccentFrame(parent, x, y, w, h)
+    local object = Frame(parent, x, y, w, h, Theme.Accent)
+    AccentObjects[object] = true
+    return object
+end
+
+local function AccentGradient(parent)
+    parent.BackgroundColor3 = RGB(255, 255, 255)
+
+    local gradient = New("UIGradient", {
+        Parent = parent,
+        Rotation = 90,
+        Color = AccentSequence(),
+    })
+
+    AccentGradients[gradient] = true
+    return gradient
+end
+
+local function Glow(parent, x, y, w, h)
+    local glow = AccentFrame(parent, x, y, w, h)
+    glow.BackgroundTransparency = 0.89
+
+    New("UIGradient", {
+        Parent = glow,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Rotation = 0,
+    })
+
+    return glow
+end
+
+SetAccent = function(color)
+    Theme.Accent = color
+
+    for object in pairs(AccentObjects) do
+        if object.Parent then
+            object.BackgroundColor3 = color
+        end
+    end
+
+    for gradient in pairs(AccentGradients) do
+        if gradient.Parent then
+            gradient.Color = AccentSequence()
+        end
+    end
+
+    RefreshBinds()
+    UpdateWatermark()
+end
+
 local function Text(parent, value, x, y, w, h, color, alignment)
     local label = New("TextLabel", {
         Parent = parent,
-
         Position = Offset(x, y),
         Size = Offset(w, h),
-
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
-
         Text = tostring(value or ""),
-
         TextColor3 = color or Theme.Text,
         TextStrokeColor3 = RGB(0, 0, 0),
-
         TextTransparency = PixelReady and 1 or 0,
         TextStrokeTransparency = PixelReady and 1 or 0,
-
         Font = Enum.Font.SourceSansBold,
         TextSize = 14,
-
         TextXAlignment = alignment or Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center,
-
         TextTruncate = Enum.TextTruncate.AtEnd,
-
         ClipsDescendants = true,
     })
 
@@ -605,20 +678,15 @@ local function Text(parent, value, x, y, w, h, color, alignment)
         end
 
         local fullWidth = TextWidth(value)
-
         local cursor = 0
 
         if label.TextXAlignment == Enum.TextXAlignment.Right then
             cursor = available - fullWidth
-
         elseif label.TextXAlignment == Enum.TextXAlignment.Center then
             cursor = math.floor((available - fullWidth) / 2)
         end
 
-        local yPosition = math.floor(
-            (label.Size.Y.Offset - 13) / 2
-        )
-
+        local yPosition = math.floor((label.Size.Y.Offset - 13) / 2)
         local used = 0
 
         for i = 1, #value do
@@ -632,29 +700,20 @@ local function Text(parent, value, x, y, w, h, color, alignment)
                 if not image then
                     image = New("ImageLabel", {
                         Parent = label,
-
                         BackgroundTransparency = 1,
                         BorderSizePixel = 0,
-
                         ImageContent = AtlasContent,
-
                         Size = Offset(10, 13),
                         ImageRectSize = V2(10, 13),
-
-                        ResampleMode =
-                            Enum.ResamplerMode.Pixelated,
+                        ResampleMode = Enum.ResamplerMode.Pixelated,
                     })
 
                     images[used] = image
                 end
 
                 image.Visible = true
-
                 image.Position = Offset(cursor - 1, yPosition)
-
-                image.ImageRectOffset =
-                    GlyphPositions[char] or GlyphPositions["?"]
-
+                image.ImageRectOffset = GlyphPositions[char] or GlyphPositions["?"]
                 image.ImageColor3 = label.TextColor3
             end
 
@@ -672,34 +731,80 @@ local function Text(parent, value, x, y, w, h, color, alignment)
     label:GetPropertyChangedSignal("TextXAlignment"):Connect(Render)
 
     Render()
-
     return label
 end
 
 --========================================================--
--- MAIN WINDOW
+-- GUI ROOT / SCREEN / SCALE
 --========================================================--
 
-local Main = Frame(Screen, 0, 0, 630, 445, Theme.Main)
-
-Main.Name = "Main"
-Main.AnchorPoint = V2(0.5, 0.5)
-Main.Position = UDim2.fromScale(0.5, 0.5)
-Main.ZIndex = 10
-
-Border(Main)
-
-local Scale = New("UIScale", {
-    Parent = Main,
-    Scale = 1,
-})
-
+local Screen
+local Main
+local Topbar
+local Sidebar
+local ContentArea
+local Footer
+local Watermark
+local WatermarkLine
+local WatermarkText
+local WatermarkHandle
+local BindWindow
+local BindContent
+local BindHeader
+local Scale
+local ScaleValue = 1
 local CameraConnection
+local WindowObj
+
+local ActiveTween
+local Popup
+local PopupTarget
+local Listening
+local Dragging
+local CurrentTab
+local CurrentSubtab
+
+local function CancelAnimation()
+    if ActiveTween then
+        ActiveTween:Cancel()
+        ActiveTween = nil
+    end
+end
+
+local function AnimatePage(page)
+    CancelAnimation()
+
+    page.Visible = true
+
+    if not Animation.Enabled then
+        page.GroupTransparency = 0
+        page.Position = Offset(-2, -2)
+        return
+    end
+
+    page.GroupTransparency = 1
+    page.Position = Offset(-2, -2 + Animation.Offset)
+
+    local tween = TweenService:Create(
+        page,
+        TweenInfo.new(Animation.Time, Animation.Style, Animation.Direction),
+        { GroupTransparency = 0, Position = Offset(-2, -2) }
+    )
+
+    ActiveTween = tween
+
+    tween.Completed:Once(function()
+        if ActiveTween == tween then
+            ActiveTween = nil
+        end
+    end)
+
+    tween:Play()
+end
 
 local function UpdateScale()
     local camera = workspace.CurrentCamera
-
-    if not camera then
+    if not camera or not Scale then
         return
     end
 
@@ -725,125 +830,70 @@ local function ConnectCamera()
     local camera = workspace.CurrentCamera
 
     if camera then
-        CameraConnection = camera
-            :GetPropertyChangedSignal("ViewportSize")
-            :Connect(UpdateScale)
+        CameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
     end
 
     UpdateScale()
 end
 
-ConnectCamera()
+local function GetGuiParent()
+    local ok, gui = pcall(function()
+        return gethui and gethui() or nil
+    end)
 
-Connect(
-    workspace:GetPropertyChangedSignal("CurrentCamera"),
-    ConnectCamera
-)
-
-local Topbar = Frame(Main, 0, 0, 630, 24, Theme.Header)
-
-Gradient(Topbar, RGB(18,18,20), RGB(10,10,12))
-
-Frame(Topbar, 0, 23, 630, 1, Theme.Border)
-
-AccentFrame(Topbar, 0, 0, 630, 1)
-
-Text(
-    Topbar,
-    "ayanami.ray",
-    7, 1, 94, 22,
-    Theme.Text
-)
-
-local Sidebar = Frame(Main, 10, 34, 122, 379, Theme.Section)
-
-Border(Sidebar)
-
-local ContentArea = Frame(Main, 142, 34, 477, 379, Theme.Main)
-
-ContentArea.BackgroundTransparency = 1
-
-local Footer = Frame(Main, 0, 424, 630, 21, Theme.Header)
-
-Gradient(Footer, RGB(12,12,14), RGB(8,8,10))
-
-Frame(Footer, 0, 0, 630, 1, Theme.Border)
-
-Text(
-    Footer,
-    "build: live",
-    8, 1, 150, 19,
-    Theme.Secondary
-)
-
-Text(
-    Footer,
-    "active user: " .. Player.Name,
-    225, 1, 397, 19,
-    Theme.Secondary,
-    Enum.TextXAlignment.Right
-)
-
---========================================================--
--- TAB ANIMATIONS
---========================================================--
-
-local function CancelAnimation()
-    if ActiveTween then
-        ActiveTween:Cancel()
-        ActiveTween = nil
+    if ok and gui then
+        return gui
     end
+
+    return CoreGui
 end
 
-local function AnimatePage(page)
-    CancelAnimation()
-
-    local animation = Settings.Animation
-
-    page.Visible = true
-
-    if not animation.Enabled then
-        page.GroupTransparency = 0
-        page.Position = Offset(-2, -2)
-
-        return
+local function EnsureScreen()
+    if Screen and Screen.Parent then
+        return Screen
     end
 
-    page.GroupTransparency = 1
+    Screen = New("ScreenGui", {
+        Parent = GetGuiParent(),
+        Name = "ayanami.ray",
+        IgnoreGuiInset = true,
+        ResetOnSpawn = false,
+        AutoLocalize = false,
+        DisplayOrder = 1000,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    })
 
-    page.Position = Offset(
-        -2,
-        -2 + animation.Offset
-    )
-
-    local tween = TweenService:Create(
-        page,
-
-        TweenInfo.new(
-            animation.Duration,
-            animation.Style,
-            animation.Direction
-        ),
-
-        {
-            GroupTransparency = 0,
-            Position = Offset(-2, -2),
-        }
-    )
-
-    ActiveTween = tween
-
-    tween.Completed:Once(function()
-        if ActiveTween == tween then
-            ActiveTween = nil
+    pcall(function()
+        if syn and syn.protect_gui then
+            syn.protect_gui(Screen)
+        elseif protectgui then
+            protectgui(Screen)
         end
     end)
 
-    tween:Play()
+    Screen.Destroying:Connect(function()
+        CancelAnimation()
+        Dragging = nil
+        Listening = nil
+
+        for _, connection in ipairs(Connections) do
+            connection:Disconnect()
+        end
+
+        if CameraConnection then
+            CameraConnection:Disconnect()
+        end
+
+        if Atlas then
+            pcall(function() Atlas:Destroy() end)
+        end
+    end)
+
+    return Screen
 end
 
 --========================================================--
--- POPUP MANAGER
+-- POPUP MANAGER / OPTION LIST
 --========================================================--
 
 local function Inside(object, position)
@@ -854,10 +904,8 @@ local function Inside(object, position)
     local p = object.AbsolutePosition
     local s = object.AbsoluteSize
 
-    return position.X >= p.X
-        and position.X <= p.X + s.X
-        and position.Y >= p.Y
-        and position.Y <= p.Y + s.Y
+    return position.X >= p.X and position.X <= p.X + s.X
+        and position.Y >= p.Y and position.Y <= p.Y + s.Y
 end
 
 local function ClosePopup()
@@ -886,48 +934,111 @@ local function OpenPopup(target, width, height, plain)
     local position = target.AbsolutePosition
     local main = Main.AbsolutePosition
 
-    local x = math.floor(
-        (position.X - main.X) / ScaleValue
-    )
-
+    local x = math.floor((position.X - main.X) / ScaleValue)
     local y = math.floor(
-        (position.Y - main.Y + target.AbsoluteSize.Y)
-            / ScaleValue
+        (position.Y - main.Y + target.AbsoluteSize.Y) / ScaleValue
     ) + 3
 
-    if x + width > 625 then
-        x = 625 - width
-    end
-
+    if x + width > 625 then x = 625 - width end
     if y + height > 440 then
-        y = math.floor(
-            (position.Y - main.Y) / ScaleValue
-        ) - height - 3
+        y = math.floor((position.Y - main.Y) / ScaleValue) - height - 3
     end
 
     x = math.clamp(x, 5, 625 - width)
     y = math.clamp(y, 5, 440 - height)
 
-    Popup = Frame(
-        Main,
-        x,
-        y,
-        width,
-        height,
-        Theme.DropdownBackground
-    )
-
+    Popup = Frame(Main, x, y, width, height, Theme.DropdownBackground)
     Popup.Name = "Popup"
     Popup.Active = true
     Popup.ZIndex = 100
 
-    Border(Popup, RGB(37,37,42))
+    Border(Popup, RGB(37, 37, 42))
 
     if not plain then
         AccentFrame(Popup, 0, 0, width, 1)
     end
 
     return Popup
+end
+
+local function CreateOptionList(parent, width, height, items, isSelected, onSelected)
+    local scrolling = New("ScrollingFrame", {
+        Parent = parent,
+        Position = Offset(0, 0),
+        Size = Offset(width, height),
+        BackgroundColor3 = Theme.DropdownBackground,
+        BorderSizePixel = 0,
+        CanvasSize = Offset(0, #items * 21),
+        ScrollBarThickness = 2,
+        ScrollBarImageColor3 = Theme.Gray,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ElasticBehavior = Enum.ElasticBehavior.Never,
+    })
+
+    local rows = {}
+
+    local function Refresh()
+        for _, row in ipairs(rows) do
+            local selected = isSelected(row.Item)
+
+            row.Line.Visible = selected
+            row.Glow.Visible = selected
+            row.Label.Position = Offset(selected and 11 or 8, 0)
+            row.Label.TextColor3 = selected and Theme.DropdownText
+                or (row.Hover and Theme.Secondary or Theme.DropdownDisabled)
+
+            local color = Theme.DropdownBackground
+
+            if selected then
+                color = Theme.DropdownSelected
+            elseif row.Hover then
+                color = Theme.DropdownHover
+            end
+
+            row.Gradient.Color = Sequence(color, Theme.DropdownBackground)
+        end
+    end
+
+    for index, item in ipairs(items) do
+        local root = Frame(scrolling, 0, (index - 1) * 21, width, 21, Theme.DropdownBackground)
+
+        local gradient = Gradient(root, Theme.DropdownBackground, Theme.DropdownBackground, 0)
+        local glow = Glow(root, 0, 1, 38, 19)
+        local line = AccentFrame(root, 0, 1, 2, 19)
+        local label = Text(root, item, 8, 0, width - 17, 21, Theme.Gray)
+        local button = Button(root, 0, 0, width - 2, 21)
+
+        local data = {
+            Item = item,
+            Gradient = gradient,
+            Glow = glow,
+            Line = line,
+            Label = label,
+            Hover = false,
+        }
+
+        table.insert(rows, data)
+
+        button.MouseEnter:Connect(function()
+            data.Hover = true
+            Refresh()
+        end)
+
+        button.MouseLeave:Connect(function()
+            data.Hover = false
+            Refresh()
+        end)
+
+        button.Activated:Connect(function()
+            onSelected(item)
+            if scrolling.Parent then
+                Refresh()
+            end
+        end)
+    end
+
+    Refresh()
+    return scrolling, Refresh
 end
 
 --========================================================--
@@ -940,14 +1051,12 @@ local function DragControl(object, callback)
     object.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
-
             Dragging = {
                 Type = "Control",
                 Object = object,
                 Input = input,
                 Callback = callback,
             }
-
             callback(input.Position)
         end
     end)
@@ -959,7 +1068,6 @@ local function Draggable(handle, object)
     handle.InputBegan:Connect(function(input)
         if input.UserInputType ~= Enum.UserInputType.MouseButton1
             and input.UserInputType ~= Enum.UserInputType.Touch then
-
             return
         end
 
@@ -970,7 +1078,6 @@ local function Draggable(handle, object)
         Dragging = {
             Type = "Window",
             Object = object,
-
             Input = input,
             Start = input.Position,
             Position = object.Position,
@@ -978,14 +1085,13 @@ local function Draggable(handle, object)
     end)
 end
 
-Connect(UIS.InputChanged, function(input)
+UIS.InputChanged:Connect(function(input)
     if not Dragging then
         return
     end
 
     if input.UserInputType ~= Enum.UserInputType.MouseMovement
         and input ~= Dragging.Input then
-
         return
     end
 
@@ -1009,7 +1115,7 @@ Connect(UIS.InputChanged, function(input)
     end
 end)
 
-Connect(UIS.InputEnded, function(input)
+UIS.InputEnded:Connect(function(input)
     if Dragging and (
         input.UserInputType == Enum.UserInputType.MouseButton1
         or input == Dragging.Input
@@ -1018,182 +1124,22 @@ Connect(UIS.InputEnded, function(input)
     end
 end)
 
-Draggable(Button(Topbar, 0, 0, 100, 24), Main)
-Draggable(Button(Topbar, 425, 0, 205, 24), Main)
-
 --========================================================--
--- WATERMARK
+-- KEYBIND HELPERS
 --========================================================--
-
-local Watermark = Frame(Screen, 0, 0, 300, 23, Theme.Header)
-
-Watermark.Name = "Watermark"
-
-Watermark.AnchorPoint = V2(1, 0)
-Watermark.Position = UDim2.new(1, -14, 0, 14)
-
-Watermark.ZIndex = 4
-Watermark.Visible = false
-
-Border(Watermark, RGB(32,32,36))
-
-Gradient(
-    Watermark,
-    RGB(19,19,22),
-    RGB(8,8,10)
-)
-
-local WatermarkLine = AccentFrame(Watermark, 0, 0, 300, 1)
-
-local WatermarkText = Text(
-    Watermark,
-    "ayanami.ray",
-    7, 1, 286, 21,
-    Theme.Text
-)
-
-local WatermarkHandle = Button(Watermark, 0, 0, 300, 23)
-
-Draggable(WatermarkHandle, Watermark)
-
-local CurrentFPS = 0
-local CurrentPing = 0
-
-local FPSFrames = 0
-local FPSTime = 0
-local WatermarkTime = 0
-
-local function Contains(list, value)
-    return type(list) == "table"
-        and table.find(list, value) ~= nil
-end
-
-UpdateWatermark = function()
-    Watermark.Visible = Flags.watermark == true
-
-    if not Watermark.Visible then
-        return
-    end
-
-    local fields = Flags.watermark_fields or {}
-
-    local parts = {"ayanami.ray"}
-
-    if Contains(fields, "name") then
-        table.insert(parts, Player.Name)
-    end
-
-    if Contains(fields, "time") then
-        table.insert(parts, os.date("%H:%M:%S"))
-    end
-
-    if Contains(fields, "fps") then
-        table.insert(parts, CurrentFPS .. " fps")
-    end
-
-    if Contains(fields, "ping") then
-        table.insert(parts, CurrentPing .. " ms")
-    end
-
-    local value = table.concat(parts, " | ")
-    local width = TextWidth(value) + 18
-
-    Watermark.Size = Offset(width, 23)
-    WatermarkLine.Size = Offset(width, 1)
-
-    WatermarkText.Size = Offset(width - 14, 21)
-    WatermarkText.Text = value
-
-    WatermarkHandle.Size = Offset(width, 23)
-end
-
-Connect(RunService.RenderStepped, function(dt)
-    FPSFrames += 1
-    FPSTime += dt
-    WatermarkTime += dt
-
-    if FPSTime >= 0.5 then
-        CurrentFPS = math.round(FPSFrames / FPSTime)
-
-        FPSFrames = 0
-        FPSTime = 0
-    end
-
-    if WatermarkTime >= 0.35 then
-        WatermarkTime = 0
-
-        if Flags.watermark then
-            local success, result = pcall(function()
-                return Player:GetNetworkPing()
-            end)
-
-            if success then
-                CurrentPing = math.round(result * 1000)
-            end
-
-            UpdateWatermark()
-        end
-    end
-end)
-
---========================================================--
--- KEYBIND LIST
---========================================================--
-
-local BindWindow = Frame(Screen, 20, 200, 208, 24, Theme.Section)
-
-BindWindow.Name = "KeybindList"
-BindWindow.Visible = false
-BindWindow.ZIndex = 5
-
-Border(BindWindow, RGB(32,32,36))
-
-local BindHeader = Frame(BindWindow, 0, 0, 208, 23, Theme.Header)
-
-Gradient(BindHeader, RGB(20,20,23), RGB(11,11,13))
-
-AccentFrame(BindHeader, 0, 0, 208, 1)
-
-Frame(BindHeader, 0, 22, 208, 1, Theme.Border)
-
-Text(
-    BindHeader,
-    "ayanami.ray / binds",
-    7, 1, 195, 21,
-    Theme.Text
-)
-
-Draggable(Button(BindHeader, 0, 0, 208, 23), BindWindow)
-
-local BindContent = Frame(BindWindow, 0, 23, 208, 1, Theme.Section)
-
-BindContent.BackgroundTransparency = 1
 
 local KeyShortcuts = {
-    LeftShift = "LS",
-    RightShift = "RS",
-    LeftControl = "LC",
-    RightControl = "RC",
-    LeftAlt = "LA",
-    RightAlt = "RA",
-
-    Space = "SPC",
-    Insert = "INS",
-    Delete = "DEL",
-
-    Home = "HOME",
-    End = "END",
-
-    CapsLock = "CAP",
-    Tab = "TAB",
-
-    PageUp = "PGU",
-    PageDown = "PGD",
-
-    Return = "ENT",
+    LeftShift = "LS", RightShift = "RS", LeftControl = "LC", RightControl = "RC",
+    LeftAlt = "LA", RightAlt = "RA", Space = "SPC", Insert = "INS", Delete = "DEL",
+    Home = "HOME", End = "END", CapsLock = "CAP", Tab = "TAB", PageUp = "PGU",
+    PageDown = "PGD", Return = "ENT",
 }
 
 local function KeyName(key)
+    if type(key) == "string" then
+        return key
+    end
+
     if not key or key == Enum.KeyCode.Unknown then
         return "-"
     end
@@ -1201,7 +1147,63 @@ local function KeyName(key)
     return KeyShortcuts[key.Name] or string.upper(key.Name)
 end
 
+local function Contains(list, value)
+    return type(list) == "table" and table.find(list, value) ~= nil
+end
+
+UpdateBindLabel = function(key)
+    local label = BindLabels[key]
+    if not label then
+        return
+    end
+
+    if Listening == key then
+        label.Text = "[...]"
+        label.TextColor3 = Theme.Text
+        return
+    end
+
+    if key == "__menu" then
+        label.Text = "[" .. KeyName(Library.MenuKey) .. "]"
+        label.TextColor3 = Theme.Secondary
+        return
+    end
+
+    local bind = Binds[key]
+    if not bind then
+        return
+    end
+
+    if bind.Mode == "Always" then
+        label.Text = "[ON]"
+        label.TextColor3 = Theme.Text
+    else
+        label.Text = "[" .. KeyName(bind.Key) .. "]"
+        label.TextColor3 = bind.Key and Theme.Secondary or Theme.Gray
+    end
+end
+
+local function StopListening()
+    local previous = Listening
+    Listening = nil
+
+    if previous then
+        UpdateBindLabel(previous)
+    end
+end
+
+local function Listen(key)
+    StopListening()
+    ClosePopup()
+    Listening = key
+    UpdateBindLabel(key)
+end
+
 RefreshBinds = function()
+    if not BindWindow then
+        return
+    end
+
     BindWindow.Visible = Flags.show_binds == true
 
     if not BindWindow.Visible then
@@ -1213,9 +1215,7 @@ RefreshBinds = function()
     local active = {}
 
     for key, bind in pairs(Binds) do
-        if Flags[key] == true
-            and (bind.Key or bind.Mode == "Always") then
-
+        if Flags[key] == true and (bind.Key or bind.Mode == "Always") then
             table.insert(active, {
                 Name = BindNames[key] or key,
                 Input = bind.Key,
@@ -1236,43 +1236,22 @@ RefreshBinds = function()
         if item.Mode == "Always" then
             rightText = "[always]"
         else
-            rightText = KeyName(item.Input)
-                .. " [" .. item.Mode:lower() .. "]"
+            rightText = KeyName(item.Input) .. " [" .. item.Mode:lower() .. "]"
         end
 
-        local rightWidth = math.min(
-            TextWidth(rightText) + 3,
-            100
-        )
+        local rightWidth = math.min(TextWidth(rightText) + 3, 100)
 
         AccentFrame(BindContent, 4, y + 5, 2, 8)
 
-        Text(
-            BindContent,
-            item.Name,
-            11, y, 188 - rightWidth, 18,
-            Theme.Text
-        )
-
-        Text(
-            BindContent,
-            rightText,
-            201 - rightWidth, y, rightWidth, 18,
-            Theme.Secondary,
-            Enum.TextXAlignment.Right
-        )
+        Text(BindContent, item.Name, 11, y, 188 - rightWidth, 18, Theme.Text)
+        Text(BindContent, rightText, 201 - rightWidth, y, rightWidth, 18,
+            Theme.Secondary, Enum.TextXAlignment.Right)
 
         y += 18
     end
 
     if #active == 0 then
-        Text(
-            BindContent,
-            "no active binds",
-            8, 3, 192, 18,
-            Theme.Gray
-        )
-
+        Text(BindContent, "no active binds", 8, 3, 192, 18, Theme.Gray)
         y += 18
     end
 
@@ -1280,203 +1259,8 @@ RefreshBinds = function()
     BindWindow.Size = Offset(208, y + 26)
 end
 
---========================================================--
--- OPTION LIST
---========================================================--
-
-local function CreateOptionList(
-    parent,
-    width,
-    height,
-    items,
-    isSelected,
-    onSelected
-)
-    local scrolling = New("ScrollingFrame", {
-        Parent = parent,
-
-        Position = Offset(0, 0),
-        Size = Offset(width, height),
-
-        BackgroundColor3 = Theme.DropdownBackground,
-
-        BorderSizePixel = 0,
-
-        CanvasSize = Offset(0, #items * 21),
-
-        ScrollBarThickness = 2,
-        ScrollBarImageColor3 = Theme.Gray,
-
-        ScrollingDirection = Enum.ScrollingDirection.Y,
-        ElasticBehavior = Enum.ElasticBehavior.Never,
-    })
-
-    local rows = {}
-
-    local function Refresh()
-        for _, row in ipairs(rows) do
-            local selected = isSelected(row.Item)
-
-            row.Line.Visible = selected
-            row.Glow.Visible = selected
-
-            row.Label.Position = Offset(
-                selected and 11 or 8,
-                0
-            )
-
-            row.Label.TextColor3 = selected
-                and Theme.DropdownText
-                or (
-                    row.Hover
-                    and Theme.Secondary
-                    or Theme.DropdownDisabled
-                )
-
-            local color = Theme.DropdownBackground
-
-            if selected then
-                color = Theme.DropdownSelected
-            elseif row.Hover then
-                color = Theme.DropdownHover
-            end
-
-            row.Gradient.Color = Sequence(
-                color,
-                Theme.DropdownBackground
-            )
-        end
-    end
-
-    for index, item in ipairs(items) do
-        local root = Frame(
-            scrolling,
-            0,
-            (index - 1) * 21,
-            width,
-            21,
-            Theme.DropdownBackground
-        )
-
-        local gradient = Gradient(
-            root,
-            Theme.DropdownBackground,
-            Theme.DropdownBackground,
-            0
-        )
-
-        local glow = Glow(root, 0, 1, 38, 19)
-        local line = AccentFrame(root, 0, 1, 2, 19)
-
-        local label = Text(
-            root,
-            item,
-            8, 0, width - 17, 21,
-            Theme.Gray
-        )
-
-        local button = Button(root, 0, 0, width - 2, 21)
-
-        local data = {
-            Item = item,
-
-            Gradient = gradient,
-            Glow = glow,
-            Line = line,
-            Label = label,
-
-            Hover = false,
-        }
-
-        table.insert(rows, data)
-
-        button.MouseEnter:Connect(function()
-            data.Hover = true
-            Refresh()
-        end)
-
-        button.MouseLeave:Connect(function()
-            data.Hover = false
-            Refresh()
-        end)
-
-        button.Activated:Connect(function()
-            onSelected(item)
-
-            if scrolling.Parent then
-                Refresh()
-            end
-        end)
-    end
-
-    Refresh()
-
-    return scrolling, Refresh
-end
-
---========================================================--
--- KEYBINDS
---========================================================--
-
-UpdateBindLabel = function(key)
-    local label = BindLabels[key]
-
-    if not label then
-        return
-    end
-
-    if Listening == key then
-        label.Text = "[...]"
-        label.TextColor3 = Theme.Text
-        return
-    end
-
-    if key == "__menu" then
-        label.Text = "[" .. KeyName(Settings.MenuKey) .. "]"
-        label.TextColor3 = Theme.Secondary
-        return
-    end
-
-    local bind = Binds[key]
-
-    if not bind then
-        return
-    end
-
-    if bind.Mode == "Always" then
-        label.Text = "[ON]"
-        label.TextColor3 = Theme.Text
-    else
-        label.Text = "[" .. KeyName(bind.Key) .. "]"
-
-        label.TextColor3 = bind.Key
-            and Theme.Secondary
-            or Theme.Gray
-    end
-end
-
-local function StopListening()
-    local previous = Listening
-
-    Listening = nil
-
-    if previous then
-        UpdateBindLabel(previous)
-    end
-end
-
-local function Listen(key)
-    StopListening()
-    ClosePopup()
-
-    Listening = key
-
-    UpdateBindLabel(key)
-end
-
 local function SetBindMode(key, mode)
     local bind = Binds[key]
-
     if not bind then
         return
     end
@@ -1489,11 +1273,7 @@ local function SetBindMode(key, mode)
     if Controls[key] then
         if mode == "Always" then
             Controls[key](true)
-
-        elseif previous == "Always"
-            or previous == "Hold"
-            or mode == "Hold" then
-
+        elseif previous == "Always" or previous == "Hold" or mode == "Hold" then
             Controls[key](false)
         end
     end
@@ -1504,7 +1284,6 @@ end
 
 local function ClearBind(key)
     local bind = Binds[key]
-
     if not bind then
         return
     end
@@ -1525,7 +1304,7 @@ end
 
 local function AssignBind(key, inputKey)
     if key == "__menu" then
-        Settings.MenuKey = inputKey
+        Library.MenuKey = inputKey
 
         for bindKey, bind in pairs(Binds) do
             if bind.Key == inputKey then
@@ -1537,7 +1316,7 @@ local function AssignBind(key, inputKey)
         return
     end
 
-    if inputKey == Settings.MenuKey then
+    if inputKey == Library.MenuKey then
         return
     end
 
@@ -1560,73 +1339,40 @@ local function OpenBindMenu(target, key)
     StopListening()
 
     local bind = Binds[key]
-
     if not bind then
         return
     end
 
     local popup = OpenPopup(target, 129, 83, false)
-
     if not popup then
         return
     end
 
-    Text(
-        popup,
-        "Mode",
-        8, 3, 110, 16,
-        Theme.Text
-    )
+    Text(popup, "Mode", 8, 3, 110, 16, Theme.Text)
 
     local field = Frame(popup, 8, 21, 113, 21, Theme.DropdownTop)
-
     Gradient(field, Theme.DropdownTop, Theme.DropdownBottom)
-
     Border(field, Theme.Black)
 
-    local modeText = Text(
-        field,
-        bind.Mode:lower(),
-        7, 0, 97, 21,
-        Theme.Text
-    )
+    local modeText = Text(field, bind.Mode:lower(), 7, 0, 97, 21, Theme.Text)
 
     local clear = Frame(popup, 8, 51, 113, 22, Theme.DropdownTop)
-
     Gradient(clear, Theme.DropdownTop, Theme.DropdownBottom)
-
     Border(clear, Theme.Black)
 
-    Text(
-        clear,
-        "Clear",
-        0, 0, 113, 22,
-        Theme.Text,
-        Enum.TextXAlignment.Center
-    )
+    Text(clear, "Clear", 0, 0, 113, 22, Theme.Text, Enum.TextXAlignment.Center)
 
-    local list = Frame(
-        popup,
-        8, 44, 113, 63,
-        Theme.DropdownBackground
-    )
-
+    local list = Frame(popup, 8, 44, 113, 63, Theme.DropdownBackground)
     list.Visible = false
     list.ZIndex = 20
-
     Border(list, Theme.Black)
 
     local initialPosition = popup.Position
 
     local function SetExpanded(expanded)
         list.Visible = expanded
-
         popup.Size = Offset(129, expanded and 145 or 83)
-
-        clear.Position = Offset(
-            8,
-            expanded and 114 or 51
-        )
+        clear.Position = Offset(8, expanded and 114 or 51)
 
         local y = initialPosition.Y.Offset
 
@@ -1634,28 +1380,16 @@ local function OpenBindMenu(target, key)
             y = math.min(y, 295)
         end
 
-        popup.Position = Offset(
-            initialPosition.X.Offset,
-            y
-        )
+        popup.Position = Offset(initialPosition.X.Offset, y)
     end
 
-    CreateOptionList(
-        list,
-        113,
-        63,
-
-        {"hold", "toggle", "always"},
-
+    CreateOptionList(list, 113, 63, { "hold", "toggle", "always" },
         function(item)
             return bind.Mode:lower() == item
         end,
-
         function(item)
-            local mode = item:sub(1,1):upper() .. item:sub(2)
-
+            local mode = item:sub(1, 1):upper() .. item:sub(2)
             SetBindMode(key, mode)
-
             modeText.Text = item
         end
     )
@@ -1671,8 +1405,181 @@ local function OpenBindMenu(target, key)
 end
 
 --========================================================--
+-- WATERMARK / BIND LIST
+--========================================================--
+
+local CurrentFPS = 0
+local CurrentPing = 0
+local FPSFrames = 0
+local FPSTime = 0
+local WatermarkTime = 0
+
+UpdateWatermark = function()
+    if not Watermark then
+        return
+    end
+
+    Watermark.Visible = Flags.watermark == true
+
+    if not Watermark.Visible then
+        return
+    end
+
+    local fields = Flags.watermark_fields or {}
+    local parts = { "ayanami.ray" }
+
+    if Contains(fields, "name") then
+        table.insert(parts, LocalPlayer.Name)
+    end
+
+    if Contains(fields, "time") then
+        table.insert(parts, os.date("%H:%M:%S"))
+    end
+
+    if Contains(fields, "fps") then
+        table.insert(parts, CurrentFPS .. " fps")
+    end
+
+    if Contains(fields, "ping") then
+        table.insert(parts, CurrentPing .. " ms")
+    end
+
+    local value = table.concat(parts, " | ")
+    local width = TextWidth(value) + 18
+
+    Watermark.Size = Offset(width, 23)
+    WatermarkLine.Size = Offset(width, 1)
+    WatermarkText.Size = Offset(width - 14, 21)
+    WatermarkText.Text = value
+    WatermarkHandle.Size = Offset(width, 23)
+end
+
+RunService.RenderStepped:Connect(function(dt)
+    FPSFrames += 1
+    FPSTime += dt
+    WatermarkTime += dt
+
+    if FPSTime >= 0.5 then
+        CurrentFPS = math.round(FPSFrames / FPSTime)
+        FPSFrames = 0
+        FPSTime = 0
+    end
+
+    if WatermarkTime >= 0.35 then
+        WatermarkTime = 0
+
+        if Flags.watermark then
+            local success, result = pcall(function()
+                return LocalPlayer:GetNetworkPing()
+            end)
+
+            if success then
+                CurrentPing = math.round(result * 1000)
+            end
+
+            UpdateWatermark()
+        end
+    end
+end)
+
+function Library:Watermark(params)
+    params = params or {}
+
+    if Watermark then
+        Watermark:Destroy()
+    end
+
+    Watermark = Frame(EnsureScreen(), 0, 0, 300, 23, Theme.Header)
+    Watermark.Name = "Watermark"
+    Watermark.AnchorPoint = V2(1, 0)
+    Watermark.Position = UDim2.new(1, -14, 0, 14 + GuiInset)
+    Watermark.ZIndex = 4
+    Watermark.Visible = false
+
+    Border(Watermark, RGB(32, 32, 36))
+    Gradient(Watermark, RGB(19, 19, 22), RGB(8, 8, 10))
+
+    WatermarkLine = AccentFrame(Watermark, 0, 0, 300, 1)
+    WatermarkText = Text(Watermark, params.Name or "ayanami.ray", 7, 1, 286, 21, Theme.Text)
+    WatermarkHandle = Button(Watermark, 0, 0, 300, 23)
+
+    Draggable(WatermarkHandle, Watermark)
+
+    local object = {
+        Type = "Watermark",
+        Instance = Watermark,
+        Name = params.Name or "ayanami.ray",
+        Fields = params.Fields or { "name", "time", "fps" },
+    }
+
+    function object:SetVisible(bool)
+        Flags.watermark = bool and true or false
+        UpdateWatermark()
+    end
+
+    function object:SetFields(fields)
+        self.Fields = fields or {}
+        Flags.watermark_fields = self.Fields
+        UpdateWatermark()
+    end
+
+    function object:SetText(value)
+        WatermarkText.Text = tostring(value)
+    end
+
+    Flags.watermark = params.Visible ~= false
+    Flags.watermark_fields = object.Fields
+    UpdateWatermark()
+
+    return object
+end
+
+function Library:KeybindList(params)
+    params = params or {}
+
+    if BindWindow then
+        BindWindow:Destroy()
+    end
+
+    BindWindow = Frame(EnsureScreen(), 20, 200 + GuiInset, 208, 24, Theme.Section)
+    BindWindow.Name = "KeybindList"
+    BindWindow.Visible = false
+    BindWindow.ZIndex = 5
+    Border(BindWindow, RGB(32, 32, 36))
+
+    BindHeader = Frame(BindWindow, 0, 0, 208, 23, Theme.Header)
+    Gradient(BindHeader, RGB(20, 20, 23), RGB(11, 11, 13))
+    AccentFrame(BindHeader, 0, 0, 208, 1)
+    Frame(BindHeader, 0, 22, 208, 1, Theme.Border)
+
+    Text(BindHeader, "ayanami.ray / binds", 7, 1, 195, 21, Theme.Text)
+    Draggable(Button(BindHeader, 0, 0, 208, 23), BindWindow)
+
+    BindContent = Frame(BindWindow, 0, 23, 208, 1, Theme.Section)
+    BindContent.BackgroundTransparency = 1
+
+    local object = { Type = "KeybindList", Instance = BindWindow }
+
+    function object:SetVisible(bool)
+        Flags.show_binds = bool and true or false
+        RefreshBinds()
+    end
+
+    function object:Refresh()
+        RefreshBinds()
+    end
+
+    Flags.show_binds = params.Visible == true
+    RefreshBinds()
+
+    return object
+end
+
+--========================================================--
 -- COLOR PICKER
 --========================================================--
+
+local ColorObjects = {}
 
 local function ApplyColor(key, color)
     if typeof(color) ~= "Color3" then
@@ -1691,238 +1598,116 @@ local function ApplyColor(key, color)
 end
 
 local function ColorButton(parent, x, y, key, default)
-    Colors[key] = default or RGB(255,255,255)
+    Colors[key] = default or RGB(255, 255, 255)
 
     local width = Settings.ColorPicker.ButtonWidth
     local height = Settings.ColorPicker.ButtonHeight
 
-    -- Restored rectangular color button.
+    local outer = Frame(parent, x, y, width, height, RGB(1, 1, 2))
 
-    local outer = Frame(
-        parent,
-        x,
-        y,
-        width,
-        height,
-        RGB(1,1,2)
-    )
-
-    local swatch = Frame(
-        outer,
-        1,
-        1,
-        width - 2,
-        height - 2,
-        Colors[key]
-    )
-
-    -- Slight brightness gradient.
-    -- No rounded corners.
+    local swatch = Frame(outer, 1, 1, width - 2, height - 2, Colors[key])
 
     New("UIGradient", {
         Parent = swatch,
-
         Rotation = 90,
-
-        Color = Sequence(
-            RGB(255,255,255),
-            RGB(197,197,197)
-        ),
+        Color = Sequence(RGB(255, 255, 255), RGB(197, 197, 197)),
     })
 
     ColorObjects[key] = swatch
 
-    local click = Button(
-        parent,
-        x - 2,
-        y - 3,
-        width + 4,
-        height + 6
-    )
-
+    local click = Button(parent, x - 2, y - 3, width + 4, height + 6)
     click.ZIndex = 15
 
     click.Activated:Connect(function()
         StopListening()
 
         local popup = OpenPopup(click, 182, 191, false)
-
         if not popup then
             return
         end
 
         local original = Colors[key]
-
         local h, s, v = original:ToHSV()
 
-        Text(
-            popup,
-            "Color picker",
-            8, 3, 165, 17,
-            Theme.Text
-        )
+        Text(popup, "Color picker", 8, 3, 165, 17, Theme.Text)
 
-        -- SATURATION / VALUE
-
-        local sv = Frame(
-            popup,
-            8, 23, 140, 112,
-            Color3.fromHSV(h, 1, 1)
-        )
-
+        local sv = Frame(popup, 8, 23, 140, 112, Color3.fromHSV(h, 1, 1))
         Border(sv, Theme.Black)
 
-        local whiteLayer = Frame(
-            sv,
-            0, 0, 140, 112,
-            RGB(255,255,255)
-        )
-
+        local whiteLayer = Frame(sv, 0, 0, 140, 112, RGB(255, 255, 255))
         New("UIGradient", {
             Parent = whiteLayer,
-
             Rotation = 0,
-
             Transparency = NumberSequence.new({
                 NumberSequenceKeypoint.new(0, 0),
                 NumberSequenceKeypoint.new(1, 1),
             }),
         })
 
-        local blackLayer = Frame(
-            sv,
-            0, 0, 140, 112,
-            RGB(0,0,0)
-        )
-
+        local blackLayer = Frame(sv, 0, 0, 140, 112, RGB(0, 0, 0))
         New("UIGradient", {
             Parent = blackLayer,
-
             Rotation = 90,
-
             Transparency = NumberSequence.new({
                 NumberSequenceKeypoint.new(0, 1),
                 NumberSequenceKeypoint.new(1, 0),
             }),
         })
 
-        --================================================--
-        -- SMALL FILLED CURSOR
-        -- 3x3 white circle + black outline
-        --================================================--
-
         local cursorSize = Settings.ColorPicker.CursorSize
-
-        local cursor = Frame(
-            sv,
-            0,
-            0,
-            cursorSize,
-            cursorSize,
-            RGB(255,255,255)
-        )
-
+        local cursor = Frame(sv, 0, 0, cursorSize, cursorSize, RGB(255, 255, 255))
         cursor.Name = "PickerCursor"
-
         cursor.AnchorPoint = V2(0.5, 0.5)
-
         cursor.BackgroundTransparency = 0
         cursor.ZIndex = 6
-
         Round(cursor)
 
-        local cursorStroke = Border(
-            cursor,
-            RGB(0,0,0),
-            1
-        )
-
+        local cursorStroke = Border(cursor, RGB(0, 0, 0), 1)
         cursorStroke.LineJoinMode = Enum.LineJoinMode.Round
 
-        -- HUE BAR
-
-        local hue = Frame(
-            popup,
-            156, 23, 17, 112,
-            RGB(255,255,255)
-        )
-
+        local hue = Frame(popup, 156, 23, 17, 112, RGB(255, 255, 255))
         Border(hue, Theme.Black)
 
         local hueColors = {}
 
         for i = 0, 6 do
-            table.insert(
-                hueColors,
-
-                ColorSequenceKeypoint.new(
-                    i / 6,
-                    Color3.fromHSV(i / 6, 1, 1)
-                )
-            )
+            table.insert(hueColors, ColorSequenceKeypoint.new(
+                i / 6, Color3.fromHSV(i / 6, 1, 1)
+            ))
         end
 
         New("UIGradient", {
             Parent = hue,
-
             Color = ColorSequence.new(hueColors),
             Rotation = 90,
         })
 
-        local hueCursor = Frame(
-            hue,
-            -1, 0, 19, 2,
-            RGB(255,255,255)
-        )
-
+        local hueCursor = Frame(hue, -1, 0, 19, 2, RGB(255, 255, 255))
         hueCursor.AnchorPoint = V2(0, 0.5)
         hueCursor.ZIndex = 5
-
         Border(hueCursor, Theme.Black)
 
-        local current = Frame(
-            popup,
-            8, 144, 23, 18,
-            original
-        )
-
+        local current = Frame(popup, 8, 144, 23, 18, original)
         Border(current, Theme.Black)
 
-        local old = Frame(
-            popup,
-            35, 144, 23, 18,
-            original
-        )
-
+        local old = Frame(popup, 35, 144, 23, 18, original)
         Border(old, Theme.Black)
 
         local hex = New("TextBox", {
             Parent = popup,
-
             Position = Offset(64, 144),
             Size = Offset(109, 18),
-
-            BackgroundColor3 = RGB(10,10,12),
-
+            BackgroundColor3 = RGB(10, 10, 12),
             BorderSizePixel = 0,
-
             TextColor3 = Theme.Text,
             Text = "",
-
             TextSize = 13,
             Font = Enum.Font.Code,
-
             ClearTextOnFocus = false,
         })
-
         Border(hex, Theme.Black)
 
-        local rgbText = Text(
-            popup,
-            "",
-            8, 166, 165, 19,
-            Theme.Secondary
-        )
+        local rgbText = Text(popup, "", 8, 166, 165, 19, Theme.Secondary)
 
         local function RenderColor()
             local color = Color3.fromHSV(h, s, v)
@@ -1934,18 +1719,12 @@ local function ColorButton(parent, x, y, key, default)
                 math.round((1 - v) * 111)
             )
 
-            hueCursor.Position = Offset(
-                -1,
-                math.round(h * 111)
-            )
-
+            hueCursor.Position = Offset(-1, math.round(h * 111))
             current.BackgroundColor3 = color
-
             hex.Text = "#" .. color:ToHex():upper()
 
             rgbText.Text = string.format(
                 "RGB: %d, %d, %d",
-
                 math.round(color.R * 255),
                 math.round(color.G * 255),
                 math.round(color.B * 255)
@@ -1954,33 +1733,19 @@ local function ColorButton(parent, x, y, key, default)
             ApplyColor(key, color)
         end
 
-        local svButton = Button(sv, 0, 0, 140, 112)
-
-        DragControl(svButton, function(position)
+        DragControl(Button(sv, 0, 0, 140, 112), function(position)
             local p = sv.AbsolutePosition
             local size = sv.AbsoluteSize
 
-            s = math.clamp(
-                (position.X - p.X) / size.X,
-                0,
-                1
-            )
-
-            v = 1 - math.clamp(
-                (position.Y - p.Y) / size.Y,
-                0,
-                1
-            )
+            s = math.clamp((position.X - p.X) / size.X, 0, 1)
+            v = 1 - math.clamp((position.Y - p.Y) / size.Y, 0, 1)
 
             RenderColor()
         end)
 
-        local hueButton = Button(hue, 0, 0, 17, 112)
-
-        DragControl(hueButton, function(position)
+        DragControl(Button(hue, 0, 0, 17, 112), function(position)
             h = math.clamp(
-                (position.Y - hue.AbsolutePosition.Y)
-                    / hue.AbsoluteSize.Y,
+                (position.Y - hue.AbsolutePosition.Y) / hue.AbsoluteSize.Y,
                 0,
                 1
             )
@@ -1990,7 +1755,6 @@ local function ColorButton(parent, x, y, key, default)
 
         Button(old, 0, 0, 23, 18).Activated:Connect(function()
             h, s, v = original:ToHSV()
-
             RenderColor()
         end)
 
@@ -2021,10 +1785,8 @@ local function ColorButton(parent, x, y, key, default)
 end
 
 --========================================================--
--- TABS
+-- TAB / SUBTAB SELECTION
 --========================================================--
-
-local TabX = 102
 
 local function SelectSubtab(subtab, force)
     if CurrentSubtab == subtab and not force then
@@ -2040,20 +1802,15 @@ local function SelectSubtab(subtab, force)
     end
 
     CurrentSubtab = subtab
-
     subtab.Tab.SelectedSubtab = subtab
 
     for _, item in ipairs(subtab.Tab.Subtabs) do
         local selected = item == subtab
 
         item.Page.Visible = false
-
         item.Line.Visible = selected
         item.Glow.Visible = selected
-
-        item.Label.TextColor3 = selected
-            and Theme.Text
-            or Theme.Gray
+        item.Label.TextColor3 = selected and Theme.Text or Theme.Gray
     end
 
     AnimatePage(subtab.Page)
@@ -2069,17 +1826,13 @@ local function SelectTab(tab)
 
     CurrentTab = tab
 
-    for _, item in ipairs(Tabs) do
+    for _, item in ipairs(WindowObj.Pages) do
         local selected = item == tab
 
         item.Side.Visible = selected
         item.Container.Visible = selected
-
         item.Line.Visible = selected
-
-        item.Label.TextColor3 = selected
-            and Theme.Text
-            or Theme.Gray
+        item.Label.TextColor3 = selected and Theme.Text or Theme.Gray
     end
 
     local subtab = tab.SelectedSubtab or tab.Subtabs[1]
@@ -2089,489 +1842,640 @@ local function SelectTab(tab)
     end
 end
 
-local function Tab(name, width)
-    local tab = {
-        Name = name,
-        Subtabs = {},
+--========================================================--
+-- WINDOW / PAGE / SUBPAGE / SECTION
+--========================================================--
+
+function Library:Window(params)
+    params = params or {}
+
+    if Screen then
+        Screen:Destroy()
+    end
+
+    EnsureScreen()
+
+    Main = Frame(Screen, 0, 0, Settings.Width, Settings.Height, Theme.Main)
+    Main.Name = "Main"
+    Main.AnchorPoint = V2(0.5, 0.5)
+    Main.Position = UDim2.fromScale(0.5, 0.5)
+    Main.ZIndex = 10
+    Border(Main)
+
+    Scale = New("UIScale", { Parent = Main, Scale = 1 })
+
+    ConnectCamera()
+    workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(ConnectCamera)
+
+    Topbar = Frame(Main, 0, 0, 630, 24, Theme.Header)
+    Gradient(Topbar, RGB(18, 18, 20), RGB(10, 10, 12))
+    Frame(Topbar, 0, 23, 630, 1, Theme.Border)
+    AccentFrame(Topbar, 0, 0, 630, 1)
+
+    Text(Topbar, params.Name or "ayanami.ray", 7, 1, 94, 22, Theme.Text)
+
+    Sidebar = Frame(Main, 10, 34, 122, 379, Theme.Section)
+    Border(Sidebar)
+
+    ContentArea = Frame(Main, 142, 34, 477, 379, Theme.Main)
+    ContentArea.BackgroundTransparency = 1
+
+    Footer = Frame(Main, 0, 424, 630, 21, Theme.Header)
+    Gradient(Footer, RGB(12, 12, 14), RGB(8, 8, 10))
+    Frame(Footer, 0, 0, 630, 1, Theme.Border)
+
+    Text(Footer, "build: live", 8, 1, 150, 19, Theme.Secondary)
+    Text(Footer, "active user: " .. LocalPlayer.Name, 225, 1, 397, 19,
+        Theme.Secondary, Enum.TextXAlignment.Right)
+
+    Draggable(Button(Topbar, 0, 0, 100, 24), Main)
+    Draggable(Button(Topbar, 425, 0, 205, 24), Main)
+
+    local Window = {
+        Type = "Window",
+        Name = params.Name or "ayanami.ray",
+        Instance = Main,
+        Items = { Topbar = Topbar, Sidebar = Sidebar, ContentArea = ContentArea, Footer = Footer },
+        Pages = {},
+        TabX = 102,
     }
 
-    local root = Frame(
-        Topbar,
-        TabX, 1, width, 22,
-        Theme.Header
-    )
+    WindowObj = Window
+    CurrentTab = nil
+    CurrentSubtab = nil
 
+    function Window:SetVisible(bool)
+        Main.Visible = bool and true or false
+
+        if Main.Visible and CurrentSubtab then
+            AnimatePage(CurrentSubtab.Page)
+        end
+    end
+
+    function Window:Toggle()
+        self:SetVisible(not Main.Visible)
+    end
+
+    function Window:Center()
+        Main.Position = UDim2.fromScale(0.5, 0.5)
+    end
+
+    return setmetatable(Window, Library)
+end
+
+function Library:Page(params)
+    params = params or {}
+
+    local Page = {
+        Type = "Page",
+        Name = params.Name or params.name or "Page",
+        Window = self,
+        Items = {},
+        Subtabs = {},
+        SelectedSubtab = nil,
+    }
+
+    local root = Frame(Topbar, self.TabX, 1, params.Width or 60, 22, Theme.Header)
     root.BackgroundTransparency = 1
 
-    tab.Label = Text(
-        root,
-        name,
-        0, 0, width, 22,
-        Theme.Gray,
-        Enum.TextXAlignment.Center
-    )
+    Page.Label = Text(root, Page.Name, 0, 0, params.Width or 60, 22,
+        Theme.Gray, Enum.TextXAlignment.Center)
 
-    tab.Line = AccentFrame(root, 3, 21, width - 6, 1)
+    Page.Line = AccentFrame(root, 3, 21, (params.Width or 60) - 6, 1)
+    Page.Line.Visible = false
 
-    tab.Line.Visible = false
-
-    local button = Button(root, 0, 0, width, 22)
+    local button = Button(root, 0, 0, params.Width or 60, 22)
 
     button.Activated:Connect(function()
-        SelectTab(tab)
+        SelectTab(Page)
     end)
 
     button.MouseEnter:Connect(function()
-        if CurrentTab ~= tab then
-            tab.Label.TextColor3 = Theme.Secondary
+        if CurrentTab ~= Page then
+            Page.Label.TextColor3 = Theme.Secondary
         end
     end)
 
     button.MouseLeave:Connect(function()
-        if CurrentTab ~= tab then
-            tab.Label.TextColor3 = Theme.Gray
+        if CurrentTab ~= Page then
+            Page.Label.TextColor3 = Theme.Gray
         end
     end)
 
-    TabX += width
+    self.TabX += (params.Width or 60)
 
-    tab.Side = Frame(Sidebar, 0, 0, 122, 379, Theme.Section)
+    Page.Side = Frame(Sidebar, 0, 0, 122, 379, Theme.Section)
+    Page.Side.Visible = false
 
-    tab.Side.Visible = false
+    Page.Container = Frame(ContentArea, 0, 0, 477, 379, Theme.Main)
+    Page.Container.Visible = false
+    Page.Container.BackgroundTransparency = 1
 
-    tab.Container = Frame(
-        ContentArea,
-        0, 0, 477, 379,
-        Theme.Main
-    )
+    Page.Items = {
+        Root = root,
+        Label = Page.Label,
+        Line = Page.Line,
+        Side = Page.Side,
+        Container = Page.Container,
+    }
 
-    tab.Container.Visible = false
-    tab.Container.BackgroundTransparency = 1
+    table.insert(self.Pages, Page)
 
-    function tab:Subtab(title)
-        local y = 7 + #self.Subtabs * 25
-
-        local subtab = {
-            Name = title,
-            Tab = self,
-        }
-
-        local row = Frame(
-            self.Side,
-            0, y, 122, 25,
-            Theme.Section
-        )
-
-        row.BackgroundTransparency = 1
-
-        subtab.Glow = Glow(row, 0, 1, 120, 23)
-        subtab.Glow.Visible = false
-
-        subtab.Line = AccentFrame(row, 0, 2, 2, 21)
-        subtab.Line.Visible = false
-
-        subtab.Label = Text(
-            row,
-            title,
-            12, 0, 102, 25,
-            Theme.Gray
-        )
-
-        -- CanvasGroup animates all descendants simultaneously.
-        -- Extra padding protects section borders from clipping.
-
-        subtab.Page = New("CanvasGroup", {
-            Parent = self.Container,
-
-            Name = title .. "_Page",
-
-            Position = Offset(-2, -2),
-            Size = Offset(481, 383),
-
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-
-            GroupTransparency = 0,
-
-            Visible = false,
-        })
-
-        subtab.Content = Frame(
-            subtab.Page,
-            2, 2, 477, 379,
-            Theme.Main
-        )
-
-        subtab.Content.BackgroundTransparency = 1
-
-        local click = Button(row, 0, 0, 122, 25)
-
-        click.Activated:Connect(function()
-            SelectSubtab(subtab)
-        end)
-
-        click.MouseEnter:Connect(function()
-            if CurrentSubtab ~= subtab then
-                subtab.Label.TextColor3 = Theme.Secondary
-            end
-        end)
-
-        click.MouseLeave:Connect(function()
-            if CurrentSubtab ~= subtab then
-                subtab.Label.TextColor3 = Theme.Gray
-            end
-        end)
-
-        table.insert(self.Subtabs, subtab)
-
-        return subtab
+    if #self.Pages == 1 then
+        SelectTab(Page)
     end
 
-    table.insert(Tabs, tab)
-
-    return tab
+    return setmetatable(Page, Library)
 end
 
---========================================================--
--- SECTIONS
---========================================================--
+function Library:SubPage(params)
+    params = params or {}
 
-local Group = {}
-Group.__index = Group
+    local Page = {
+        Type = "SubPage",
+        Name = params.Name or params.name or "SubPage",
+        Tab = self,
+        Sections = {},
+        _sideCursor = { [1] = 0, [2] = 0 },
+    }
 
-local function Section(subtab, title, x, y, width, height)
-    local group = setmetatable({}, Group)
+    local y = 7 + #self.Subtabs * 25
 
-    group.Width = width
-    group.Height = height
-    group.Cursor = 7
+    local row = Frame(self.Side, 0, y, 122, 25, Theme.Section)
+    row.BackgroundTransparency = 1
 
-    group.Root = Frame(
-        subtab.Content,
-        x, y, width, height,
-        Theme.Section
-    )
+    Page.Glow = Glow(row, 0, 1, 120, 23)
+    Page.Glow.Visible = false
 
-    Border(group.Root)
+    Page.Line = AccentFrame(row, 0, 2, 2, 21)
+    Page.Line.Visible = false
 
-    local header = Frame(
-        group.Root,
-        0, 0, width, 22,
-        Theme.Header
-    )
+    Page.Label = Text(row, Page.Name, 12, 0, 102, 25, Theme.Gray)
 
-    Gradient(header, RGB(17,17,19), RGB(11,11,13))
-
-    Frame(header, 0, 21, width, 1, Theme.Border)
-
-    Text(
-        header,
-        title,
-        8, 0, width - 16, 21,
-        Theme.Text
-    )
-
-    group.Body = New("ScrollingFrame", {
-        Parent = group.Root,
-
-        Position = Offset(0, 23),
-        Size = Offset(width, height - 24),
-
+    Page.Page = New("CanvasGroup", {
+        Parent = self.Container,
+        Name = Page.Name .. "_Page",
+        Position = Offset(-2, -2),
+        Size = Offset(481, 383),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
+        GroupTransparency = 0,
+        Visible = false,
+    })
 
+    Page.Content = Frame(Page.Page, 2, 2, 477, 379, Theme.Main)
+    Page.Content.BackgroundTransparency = 1
+
+    local click = Button(row, 0, 0, 122, 25)
+
+    click.Activated:Connect(function()
+        SelectSubtab(Page)
+    end)
+
+    click.MouseEnter:Connect(function()
+        if CurrentSubtab ~= Page then
+            Page.Label.TextColor3 = Theme.Secondary
+        end
+    end)
+
+    click.MouseLeave:Connect(function()
+        if CurrentSubtab ~= Page then
+            Page.Label.TextColor3 = Theme.Gray
+        end
+    end)
+
+    Page.Items = { Row = row, Label = Page.Label, Line = Page.Line, Glow = Page.Glow, Page = Page.Page }
+
+    table.insert(self.Subtabs, Page)
+
+    if #self.Subtabs == 1 and self == CurrentTab then
+        SelectSubtab(Page, true)
+    end
+
+    return setmetatable(Page, Library)
+end
+
+function Library:Section(params)
+    params = params or {}
+
+    local parent = self.Content or self.Page and self.Page.Content
+
+    local side = params.Side or params.side
+    if not side then
+        side = (#self.Sections % 2) + 1
+    end
+
+    local width = params.Width or 233
+    local height = params.Height or 379
+    local gap = 5
+
+    local cursor = self._sideCursor
+    if not cursor then
+        cursor = { [1] = 0, [2] = 0 }
+        self._sideCursor = cursor
+    end
+
+    local x = side == 1 and 0 or 244
+    local y = cursor[side] or 0
+
+    cursor[side] = y + height + gap
+
+    local Section = {
+        Type = "Section",
+        Name = params.Name or params.name or "Section",
+        Side = side,
+        Width = width,
+        Height = height,
+        Cursor = 7,
+        Window = self.Window or self.Tab and self.Tab.Window,
+        Page = self.Tab or self,
+        SubPage = self,
+        Items = {},
+        Elements = {},
+    }
+
+    Section.Root = Frame(parent, x, y, width, height, Theme.Section)
+    Border(Section.Root)
+
+    local header = Frame(Section.Root, 0, 0, width, 22, Theme.Header)
+    Gradient(header, RGB(17, 17, 19), RGB(11, 11, 13))
+    Frame(header, 0, 21, width, 1, Theme.Border)
+
+    Section.Title = Text(header, Section.Name, 8, 0, width - 16, 21, Theme.Text)
+
+    Section.Body = New("ScrollingFrame", {
+        Parent = Section.Root,
+        Position = Offset(0, 23),
+        Size = Offset(width, height - 24),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
         CanvasSize = Offset(0, 0),
-
         ScrollBarThickness = 2,
-        ScrollBarImageColor3 = RGB(46,46,52),
-
+        ScrollBarImageColor3 = RGB(46, 46, 52),
         ScrollingDirection = Enum.ScrollingDirection.Y,
         ElasticBehavior = Enum.ElasticBehavior.Never,
     })
 
-    return group
+    Section.Items = { Root = Section.Root, Header = header, Title = Section.Title, Body = Section.Body }
+
+    function Section:Reserve(space)
+        local position = self.Cursor
+        self.Cursor += space
+        self.Body.CanvasSize = Offset(0, self.Cursor + 7)
+        return position
+    end
+
+    function Section:SetTitle(value)
+        self.Title.Text = tostring(value)
+        self.Name = tostring(value)
+    end
+
+    function Section:Clear()
+        self.Body:ClearAllChildren()
+        self.Cursor = 7
+        self.Elements = {}
+        self.Body.CanvasSize = Offset(0, 0)
+    end
+
+    table.insert(self.Sections, Section)
+    table.insert(Library.Sections, Section)
+
+    return setmetatable(Section, Library)
 end
 
-function Group:Reserve(height)
-    local y = self.Cursor
+--========================================================--
+-- ELEMENT HELPERS
+--========================================================--
 
-    self.Cursor += height
+local function RegisterFlag(flag, object, set)
+    if flag then
+        Library.SetFlags[flag] = function(value)
+            set(value, true)
+        end
+    end
+end
 
-    self.Body.CanvasSize = Offset(0, self.Cursor + 7)
+local function FireCallbacks(object, value, silent)
+    if silent then
+        return
+    end
 
-    return y
+    pcall(object.Callback, value)
+
+    for _, fn in ipairs(object._changed or {}) do
+        pcall(fn, value)
+    end
 end
 
 --========================================================--
 -- TOGGLE
 --========================================================--
 
-function Group:Toggle(name, key, default, options)
-    options = options or {}
+function Library:Toggle(params)
+    params = params or {}
+
+    local flag = params.Flag or params.flag
+    local name = params.Name or params.name or flag or "Toggle"
+    local hasBind = params.Bind ~= false
+    local hasColor = (params.Color ~= nil) or (params.Colorpicker ~= nil)
+
+    if not flag and hasBind then
+        flag = name
+    end
+
+    local Toggle = {
+        Type = "Toggle",
+        Name = name,
+        Flag = flag,
+        Value = false,
+        Callback = params.Callback or params.callback or function() end,
+        Risky = params.Risky or params.risky or false,
+        Tooltip = params.Tooltip or params.tooltip or nil,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        _changed = {},
+        Items = {},
+    }
 
     local y = self:Reserve(18)
 
-    local hasBind = options.Bind ~= false
-    local hasColor = options.Color ~= nil
-
-    local row = Frame(
-        self.Body,
-        0, y, self.Width, 18,
-        Theme.Section
-    )
-
+    local row = Frame(self.Body, 0, y, self.Width, 18, Theme.Section)
     row.BackgroundTransparency = 1
 
     local box = Frame(row, 11, 5, 8, 8, Theme.Checkbox)
-
     Border(box, Theme.Black)
-
-    Gradient(box, RGB(34,34,38), RGB(18,18,21))
+    Gradient(box, RGB(34, 34, 38), RGB(18, 18, 21))
 
     local filled = Frame(box, 0, 0, 8, 8, Theme.Accent)
-
     AccentGradient(filled)
 
     local reserved = 10
 
-    if hasBind then
-        reserved += 43
-    end
+    if hasBind then reserved += 43 end
+    if hasColor then reserved += 25 end
 
-    if hasColor then
-        reserved += 25
-    end
+    local label = Text(row, name, 25, 0, self.Width - 25 - reserved, 18, Theme.Text)
+    local click = Button(row, 7, 0, self.Width - reserved - 7, 18)
 
-    local label = Text(
-        row,
-        name,
-        25, 0, self.Width - 25 - reserved, 18,
-        Theme.Text
-    )
-
-    local click = Button(
-        row,
-        7, 0, self.Width - reserved - 7, 18
-    )
-
-    local function Set(value)
+    local function Set(value, silent)
         value = value == true
 
-        if Binds[key] and Binds[key].Mode == "Always" then
+        if Binds[flag] and Binds[flag].Mode == "Always" then
             value = true
         end
 
-        Flags[key] = value
+        Toggle.Value = value
+
+        if flag then
+            Flags[flag] = value
+        end
 
         filled.Visible = value
+        label.TextColor3 = value and Theme.Text or RGB(189, 189, 197)
 
-        label.TextColor3 = value
-            and Theme.Text
-            or RGB(189,189,197)
-
-        if options.Callback then
-            options.Callback(value)
-        end
-
-        if Binds[key] then
+        if Binds[flag] then
             RefreshBinds()
         end
+
+        FireCallbacks(Toggle, value, silent)
     end
 
-    Controls[key] = Set
+    Toggle.Set = Set
+
+    function Toggle:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._changed, fn)
+        end
+        return fn
+    end
+
+    if flag then
+        Controls[flag] = Set
+        RegisterFlag(flag, Toggle, Set)
+    end
 
     click.Activated:Connect(function()
-        Set(not Flags[key])
+        Set(not Toggle.Value)
     end)
 
     if hasBind then
-        Binds[key] = {
-            Key = options.DefaultKey,
-            Mode = options.Mode or "Toggle",
+        Binds[flag] = {
+            Key = params.Key or params.DefaultKey or params.Default or nil,
+            Mode = params.Mode or params.mode or "Toggle",
             Held = false,
         }
 
-        BindNames[key] = name
+        BindNames[flag] = name
 
         local bindX = self.Width - 49
 
-        BindLabels[key] = Text(
-            row,
-            "[-]",
-            bindX, 0, 40, 18,
-            Theme.Gray,
-            Enum.TextXAlignment.Right
-        )
+        BindLabels[flag] = Text(row, "[-]", bindX, 0, 40, 18,
+            Theme.Gray, Enum.TextXAlignment.Right)
 
-        local bindButton = Button(
-            row,
-            bindX, 0, 42, 18
-        )
-
+        local bindButton = Button(row, bindX, 0, 42, 18)
         bindButton.ZIndex = 15
 
         bindButton.MouseButton1Click:Connect(function()
-            Listen(key)
+            Listen(flag)
         end)
 
         bindButton.MouseButton2Click:Connect(function()
-            OpenBindMenu(bindButton, key)
+            OpenBindMenu(bindButton, flag)
         end)
 
         click.MouseButton2Click:Connect(function()
-            OpenBindMenu(bindButton, key)
+            OpenBindMenu(bindButton, flag)
         end)
 
-        UpdateBindLabel(key)
+        UpdateBindLabel(flag)
     end
 
     if hasColor then
-        local colorX = hasBind
-            and self.Width - 73
-            or self.Width - 30
+        local colorX = hasBind and self.Width - 73 or self.Width - 30
+        local colorFlag = params.ColorFlag or (flag and flag .. "_color") or name .. "_color"
 
-        ColorButton(
-            row,
-            colorX,
-            4,
-            key .. "_color",
-            options.Color
-        )
+        local default = params.Color or params.Colorpicker or RGB(172, 146, 230)
+
+        ColorButton(row, colorX, 4, colorFlag, default)
     end
 
-    Set(default)
+    Toggle.Instance = row
+    Toggle.Items = { Row = row, Box = box, Fill = filled, Label = label }
 
-    return Set
+    Set(params.Default or params.default or false, true)
+
+    table.insert(self.Elements, Toggle)
+    return setmetatable(Toggle, Library)
 end
 
 --========================================================--
 -- SLIDER
 --========================================================--
 
-function Group:Slider(name, key, minimum, maximum, default, suffix)
-    local y = self:Reserve(33)
-    local width = self.Width - 52
+function Library:Slider(params)
+    params = params or {}
 
-    suffix = suffix or ""
+    local flag = params.Flag or params.flag
+    local name = params.Name or params.name or flag or "Slider"
+    local min = params.Min or params.min or 0
+    local max = params.Max or params.max or 100
 
-    Text(
-        self.Body,
-        name,
-        26, y, width - 42, 16,
-        Theme.Text
-    )
-
-    local valueText = Text(
-        self.Body,
-        "",
-        26 + width - 55, y, 55, 16,
-        Theme.Secondary,
-        Enum.TextXAlignment.Right
-    )
-
-    local track = Frame(
-        self.Body,
-        26, y + 18, width, 6,
-        Theme.Slider
-    )
-
-    Border(track, Theme.Black)
-
-    Gradient(track, RGB(30,30,34), RGB(19,19,22))
-
-    local fill = Frame(track, 0, 0, 0, 6, Theme.Accent)
-
-    AccentGradient(fill)
-
-    local function Set(value)
-        value = math.clamp(
-            math.round(tonumber(value) or minimum),
-            minimum,
-            maximum
-        )
-
-        Flags[key] = value
-
-        local percent = (value - minimum)
-            / math.max(1, maximum - minimum)
-
-        fill.Size = UDim2.new(percent, 0, 1, 0)
-
-        valueText.Text = tostring(value) .. suffix
+    if max == min then
+        max = min + 1
     end
 
-    local click = Button(
-        self.Body,
-        24, y + 14, width + 4, 14
-    )
+    local decimals = params.Decimals or params.decimals or params.Rounding or 0
+    local suffix = params.Suffix or params.suffix or ""
+    local width = self.Width - 52
+
+    local Slider = {
+        Type = "Slider",
+        Name = name,
+        Flag = flag,
+        Value = min,
+        Min = min,
+        Max = max,
+        Callback = params.Callback or params.callback or function() end,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        _changed = {},
+        Items = {},
+    }
+
+    local y = self:Reserve(33)
+
+    local label = Text(self.Body, name, 26, y, width - 42, 16, Theme.Text)
+
+    local valueText = Text(self.Body, "", 26 + width - 55, y, 55, 16,
+        Theme.Secondary, Enum.TextXAlignment.Right)
+
+    local track = Frame(self.Body, 26, y + 18, width, 6, Theme.Slider)
+    Border(track, Theme.Black)
+    Gradient(track, RGB(30, 30, 34), RGB(19, 19, 22))
+
+    local fill = Frame(track, 0, 0, 0, 6, Theme.Accent)
+    AccentGradient(fill)
+
+    local function Set(value, silent)
+        value = tonumber(value) or min
+        value = math.clamp(value, min, max)
+
+        if decimals == 0 then
+            value = math.round(value)
+        else
+            local m = 10 ^ decimals
+            value = math.floor(value * m + 0.5) / m
+        end
+
+        Slider.Value = value
+
+        if flag then
+            Flags[flag] = value
+        end
+
+        local percent = (value - min) / math.max(1, max - min)
+        fill.Size = UDim2.new(percent, 0, 1, 0)
+
+        local text
+
+        if decimals > 0 then
+            text = string.format("%." .. decimals .. "f", value) .. suffix
+        else
+            text = tostring(math.floor(value + 0.5)) .. suffix
+        end
+
+        valueText.Text = text
+
+        FireCallbacks(Slider, value, silent)
+    end
+
+    Slider.Set = Set
+
+    function Slider:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._changed, fn)
+        end
+        return fn
+    end
+
+    local click = Button(self.Body, 24, y + 14, width + 4, 14)
 
     DragControl(click, function(position)
         local percent = math.clamp(
-            (position.X - track.AbsolutePosition.X)
-                / track.AbsoluteSize.X,
+            (position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X,
             0,
             1
         )
 
-        Set(minimum + (maximum - minimum) * percent)
+        Set(min + (max - min) * percent)
     end)
 
-    Controls[key] = Set
+    if flag then
+        Controls[flag] = Set
+        RegisterFlag(flag, Slider, Set)
+    end
 
-    Set(default)
+    Slider.Instance = track
+    Slider.Items = { Label = label, Value = valueText, Track = track, Fill = fill }
 
-    return Set
+    Set(params.Default or params.default or min, true)
+
+    table.insert(self.Elements, Slider)
+    return setmetatable(Slider, Library)
 end
 
 --========================================================--
 -- DROPDOWN
 --========================================================--
 
-function Group:Dropdown(name, key, items, default, options)
-    options = options or {}
+function Library:Dropdown(params)
+    params = params or {}
 
-    local multi = options.multi == true
-
-    local labelHeight = name ~= "" and 16 or 0
-    local y = self:Reserve(labelHeight + 28)
+    local flag = params.Flag or params.flag
+    local name = params.Name or params.name or flag or ""
+    local items = params.Items or params.items or {}
+    local multi = params.Multi == true or params.multi == true
     local width = self.Width - 52
+    local labelHeight = name ~= "" and 16 or 0
+
+    local Dropdown = {
+        Type = "Dropdown",
+        Name = name,
+        Flag = flag,
+        ItemsList = items,
+        Multi = multi,
+        Value = multi and {} or nil,
+        Callback = params.Callback or params.callback or function() end,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        _changed = {},
+        Items = {},
+    }
+
+    local y = self:Reserve(labelHeight + 28)
 
     if name ~= "" then
-        Text(
-            self.Body,
-            name,
-            26, y, width, 16,
-            Theme.Text
-        )
+        Text(self.Body, name, 26, y, width, 16, Theme.Text)
     end
 
-    local field = Frame(
-        self.Body,
-        26, y + labelHeight + 1, width, 21,
-        Theme.DropdownTop
-    )
-
+    local field = Frame(self.Body, 26, y + labelHeight + 1, width, 21, Theme.DropdownTop)
     Gradient(field, Theme.DropdownTop, Theme.DropdownBottom)
-
     Border(field, Theme.DropdownBorder)
 
-    local valueText = Text(
-        field,
-        "-",
-        7, 0, width - 14, 21,
-        Theme.Text
-    )
-
+    local valueText = Text(field, "-", 7, 0, width - 14, 21, Theme.Text)
     local click = Button(field, 0, 0, width, 21)
 
     local refreshList
 
-    local function Set(value)
+    local function Set(value, silent)
         if multi then
             local selected = {}
 
             if type(value) ~= "table" then
-                value = {value}
+                value = { value }
             end
 
             for _, item in ipairs(items) do
@@ -2580,69 +2484,65 @@ function Group:Dropdown(name, key, items, default, options)
                 end
             end
 
-            Flags[key] = selected
+            Dropdown.Value = selected
 
-            valueText.Text = #selected > 0
-                and table.concat(selected, ", ")
-                or "-"
+            if flag then
+                Flags[flag] = selected
+            end
+
+            valueText.Text = #selected > 0 and table.concat(selected, ", ") or "-"
         else
             if not table.find(items, value) then
                 value = items[1] or "-"
             end
 
-            Flags[key] = value
+            Dropdown.Value = value
+
+            if flag then
+                Flags[flag] = value
+            end
+
             valueText.Text = tostring(value)
         end
 
-        if options.Callback then
-            options.Callback(Flags[key])
-        end
-
-        if Popup and PopupTarget == click and refreshList then
+        if refreshList and Popup and PopupTarget == click then
             refreshList()
         end
+
+        FireCallbacks(Dropdown, Dropdown.Value, silent)
     end
 
-    Controls[key] = Set
+    Dropdown.Set = Set
 
-    Set(default)
+    function Dropdown:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._changed, fn)
+        end
+        return fn
+    end
 
     click.Activated:Connect(function()
         StopListening()
 
-        local visible = math.max(1, math.min(#items, 7))
+        local visible = math.max(1, math.min(#items, params.Max or 7))
         local listHeight = visible * 21
 
-        local popup = OpenPopup(
-            click,
-            width,
-            listHeight,
-            true
-        )
-
+        local popup = OpenPopup(click, width, listHeight, true)
         if not popup then
             return
         end
 
-        local scrolling
-
-        scrolling, refreshList = CreateOptionList(
-            popup,
-            width,
-            listHeight,
-            items,
-
+        CreateOptionList(popup, width, listHeight, items,
             function(item)
                 if multi then
-                    return Contains(Flags[key], item)
+                    return Contains(Dropdown.Value, item)
                 end
 
-                return Flags[key] == item
+                return Dropdown.Value == item
             end,
-
             function(item)
                 if multi then
-                    local selected = table.clone(Flags[key])
+                    local selected = table.clone(Dropdown.Value)
 
                     local index = table.find(selected, item)
 
@@ -2655,94 +2555,111 @@ function Group:Dropdown(name, key, items, default, options)
                     Set(selected)
                 else
                     Set(item)
+                    ClosePopup()
                 end
-
-                -- Keep dropdown open after selection.
             end
         )
     end)
 
-    return Set
+    if flag then
+        Controls[flag] = Set
+        RegisterFlag(flag, Dropdown, Set)
+    end
+
+    Dropdown.Instance = field
+    Dropdown.Items = { Field = field, Value = valueText }
+
+    Set(params.Default or params.default, true)
+
+    table.insert(self.Elements, Dropdown)
+    return setmetatable(Dropdown, Library)
 end
 
 --========================================================--
--- LISTBOX
+-- SEARCHBOX / LISTBOX
 --========================================================--
 
-function Group:Listbox(name, key, items, default, visibleRows)
-    visibleRows = visibleRows or 6
+function Library:Searchbox(params)
+    params = params or {}
 
-    local titleHeight = name ~= "" and 17 or 0
-
+    local flag = params.Flag or params.flag
+    local name = params.Name or params.name or flag or ""
+    local items = params.Items or params.items or {}
+    local rows = params.VisibleRows or params.visibleRows or 6
     local width = self.Width - 52
-    local listHeight = visibleRows * 21
+    local titleHeight = name ~= "" and 17 or 0
+    local listHeight = rows * 21
 
-    local y = self:Reserve(
-        titleHeight + 27 + listHeight + 8
-    )
+    local Searchbox = {
+        Type = "Searchbox",
+        Name = name,
+        Flag = flag,
+        Value = items[1],
+        Callback = params.Callback or params.callback or function() end,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        _changed = {},
+        Items = {},
+    }
+
+    local y = self:Reserve(titleHeight + 27 + listHeight + 8)
 
     if name ~= "" then
-        Text(
-            self.Body,
-            name,
-            26, y, width, 16,
-            Theme.Text
-        )
+        Text(self.Body, name, 26, y, width, 16, Theme.Text)
     end
 
     y += titleHeight
 
     local search = New("TextBox", {
         Parent = self.Body,
-
         Position = Offset(26, y + 1),
         Size = Offset(width, 20),
-
-        BackgroundColor3 = RGB(13,13,15),
+        BackgroundColor3 = RGB(13, 13, 15),
         BorderSizePixel = 0,
-
         Font = Enum.Font.SourceSansBold,
         TextSize = 14,
-
         TextColor3 = Theme.Text,
-
         Text = "",
-        PlaceholderText = "",
-
         ClearTextOnFocus = false,
-
         TextXAlignment = Enum.TextXAlignment.Left,
     })
-
     Border(search, Theme.Black)
-
     New("UIPadding", {
         Parent = search,
-
         PaddingLeft = UDim.new(0, 7),
         PaddingRight = UDim.new(0, 7),
     })
 
-    local root = Frame(
-        self.Body,
-        26, y + 26, width, listHeight,
-        Theme.DropdownBackground
-    )
-
+    local root = Frame(self.Body, 26, y + 26, width, listHeight, Theme.DropdownBackground)
     Border(root, Theme.DropdownBorder)
 
     local refreshOptions
-    local scrolling
 
-    local function Set(value)
-        Flags[key] = table.find(items, value)
-            and value
-            or items[1]
+    local function Set(value, silent)
+        Searchbox.Value = table.find(items, value) and value or items[1]
+
+        if flag then
+            Flags[flag] = Searchbox.Value
+        end
 
         if refreshOptions then
             refreshOptions()
         end
+
+        FireCallbacks(Searchbox, Searchbox.Value, silent)
     end
+
+    Searchbox.Set = Set
+
+    function Searchbox:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._changed, fn)
+        end
+        return fn
+    end
+
+    local scrolling
 
     local function Rebuild()
         if scrolling then
@@ -2753,26 +2670,15 @@ function Group:Listbox(name, key, items, default, visibleRows)
         local query = search.Text:lower()
 
         for _, item in ipairs(items) do
-            if string.find(
-                tostring(item):lower(),
-                query,
-                1,
-                true
-            ) then
+            if string.find(tostring(item):lower(), query, 1, true) then
                 table.insert(filtered, item)
             end
         end
 
-        scrolling, refreshOptions = CreateOptionList(
-            root,
-            width,
-            listHeight,
-            filtered,
-
+        scrolling, refreshOptions = CreateOptionList(root, width, listHeight, filtered,
             function(item)
-                return Flags[key] == item
+                return Searchbox.Value == item
             end,
-
             function(item)
                 Set(item)
             end
@@ -2781,146 +2687,379 @@ function Group:Listbox(name, key, items, default, visibleRows)
 
     search:GetPropertyChangedSignal("Text"):Connect(Rebuild)
 
-    Controls[key] = Set
+    if flag then
+        Controls[flag] = Set
+        RegisterFlag(flag, Searchbox, Set)
+    end
 
-    Set(default)
+    Searchbox.Refresh = Rebuild
+    Searchbox.Instance = root
+    Searchbox.Items = { Search = search, Root = root }
+
+    Set(params.Default or params.default, true)
     Rebuild()
 
-    return Set, Rebuild
+    table.insert(self.Elements, Searchbox)
+    return setmetatable(Searchbox, Library)
 end
 
+Library.Listbox = Library.Searchbox
+
 --========================================================--
--- BUTTONS / LABELS / COLORS
+-- BUTTON / LABEL / SEPARATOR / COLOR
 --========================================================--
 
-function Group:Button(name, callback)
-    local y = self:Reserve(28)
+function Library:Button(params)
+    params = params or {}
+
+    local name = params.Name or params.name or "Button"
     local width = self.Width - 52
 
-    local root = Frame(
-        self.Body,
-        26, y + 1, width, 21,
-        Theme.DropdownTop
-    )
+    local ButtonObj = {
+        Type = "Button",
+        Name = name,
+        Callback = params.Callback or params.callback or function() end,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        Items = {},
+    }
 
-    local gradient = Gradient(
-        root,
-        Theme.DropdownTop,
-        Theme.DropdownBottom
-    )
+    local y = self:Reserve(28)
 
+    local root = Frame(self.Body, 26, y + 1, width, 21, Theme.DropdownTop)
+    local gradient = Gradient(root, Theme.DropdownTop, Theme.DropdownBottom)
     Border(root, Theme.Black)
 
-    Text(
-        root,
-        name,
-        3, 0, width - 6, 21,
-        Theme.Text,
-        Enum.TextXAlignment.Center
-    )
-
+    local label = Text(root, name, 3, 0, width - 6, 21, Theme.Text, Enum.TextXAlignment.Center)
     local click = Button(root, 0, 0, width, 21)
 
     click.MouseEnter:Connect(function()
-        gradient.Color = Sequence(
-            RGB(36,36,41),
-            RGB(20,20,24)
-        )
+        gradient.Color = Sequence(RGB(36, 36, 41), RGB(20, 20, 24))
     end)
 
     click.MouseLeave:Connect(function()
-        gradient.Color = Sequence(
-            Theme.DropdownTop,
-            Theme.DropdownBottom
-        )
+        gradient.Color = Sequence(Theme.DropdownTop, Theme.DropdownBottom)
     end)
 
     click.Activated:Connect(function()
         ClosePopup()
-
-        if callback then
-            callback()
-        end
+        pcall(ButtonObj.Callback)
     end)
 
-    return click
+    function ButtonObj:SetText(value)
+        label.Text = tostring(value)
+    end
+
+    ButtonObj.Instance = click
+    ButtonObj.Items = { Root = root, Label = label, Gradient = gradient }
+
+    table.insert(self.Elements, ButtonObj)
+    return setmetatable(ButtonObj, Library)
 end
 
-function Group:Label(value)
+function Library:Label(params)
+    if type(params) ~= "table" then
+        params = { Name = params }
+    end
+
+    local name = params.Name or params.name or params.Text or params.text or ""
+
+    local Label = {
+        Type = "Label",
+        Name = name,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        Items = {},
+    }
+
     local y = self:Reserve(19)
 
-    return Text(
-        self.Body,
-        value,
-        26, y, self.Width - 40, 18,
-        Theme.Secondary
-    )
+    local label = Text(self.Body, name, 26, y, self.Width - 40, 18, Theme.Secondary)
+
+    function Label:Set(value)
+        label.Text = tostring(value)
+    end
+
+    Label.Instance = label
+    Label.Items = { Label = label }
+
+    table.insert(self.Elements, Label)
+    return setmetatable(Label, Library)
 end
 
-function Group:Separator()
+function Library:Separator()
     local y = self:Reserve(13)
 
-    Frame(
-        self.Body,
-        26, y + 6, self.Width - 52, 1,
-        Theme.Border
-    )
+    local line = Frame(self.Body, 26, y + 6, self.Width - 52, 1, Theme.Border)
+
+    return setmetatable({
+        Type = "Separator",
+        Instance = line,
+        Section = self,
+    }, Library)
 end
 
-function Group:Color(name, key, default)
+function Library:Colorpicker(params)
+    params = params or {}
+
+    local flag = params.Flag or params.flag
+    local name = params.Name or params.name or flag or "Color"
+    local default = params.Default or params.default or RGB(255, 255, 255)
+
+    local Picker = {
+        Type = "Colorpicker",
+        Name = name,
+        Flag = flag,
+        Value = default,
+        Callback = params.Callback or params.callback or function() end,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        _changed = {},
+        Items = {},
+    }
+
     local y = self:Reserve(21)
 
-    Text(
-        self.Body,
-        name,
-        26, y, self.Width - 65, 18,
-        Theme.Text
-    )
+    Text(self.Body, name, 26, y, self.Width - 65, 18, Theme.Text)
 
-    return ColorButton(
-        self.Body,
-        self.Width - 31,
-        y + 4,
-        key,
-        default
-    )
+    local swatch = ColorButton(self.Body, self.Width - 31, y + 4,
+        flag or (name .. "_color"), default)
+
+    local colorFlag = flag or (name .. "_color")
+
+    local function Set(value, silent)
+        local color
+
+        if typeof(value) == "Color3" then
+            color = value
+        elseif type(value) == "string" then
+            local ok, parsed = pcall(function()
+                return Color3.fromHex(value:gsub("#", ""))
+            end)
+
+            color = ok and parsed or default
+        else
+            color = default
+        end
+
+        ApplyColor(colorFlag, color)
+        Picker.Value = color
+
+        FireCallbacks(Picker, color, silent)
+    end
+
+    Picker.Set = Set
+
+    function Picker:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._changed, fn)
+        end
+        return fn
+    end
+
+    function Picker:Get()
+        return Colors[colorFlag]
+    end
+
+    if flag then
+        Controls[flag] = Set
+        RegisterFlag(flag, Picker, Set)
+    end
+
+    Picker.Instance = swatch
+    Picker.Items = { Swatch = swatch }
+
+    table.insert(self.Elements, Picker)
+    return setmetatable(Picker, Library)
 end
 
-function Group:MenuKeybind()
+--========================================================--
+-- KEYBIND ELEMENT
+--========================================================--
+
+function Library:Keybind(params)
+    params = params or {}
+
+    local flag = params.Flag or params.flag
+    local name = params.Name or params.name or flag or "Keybind"
+    local width = self.Width - 52
+
+    local Keybind = {
+        Type = "Keybind",
+        Name = name,
+        Flag = flag,
+        Value = params.Default or params.default or Enum.KeyCode.Unknown,
+        Mode = params.Mode or params.mode or "Toggle",
+        Callback = params.Callback or params.callback or function() end,
+        Section = self,
+        Page = self.Page,
+        Window = self.Window,
+        _changed = {},
+        Items = {},
+    }
+
+    local y = self:Reserve(18)
+
+    local row = Frame(self.Body, 0, y, self.Width, 18, Theme.Section)
+    row.BackgroundTransparency = 1
+
+    local label = Text(row, name, 26, 0, width - 70, 18, Theme.Text)
+
+    local field = Frame(row, self.Width - 62, 1, 58, 16, Theme.DropdownTop)
+    Gradient(field, Theme.DropdownTop, Theme.DropdownBottom)
+    Border(field, Theme.Black)
+
+    local keyLabel = Text(field, "[-]", 2, 0, 54, 16, Theme.Secondary,
+        Enum.TextXAlignment.Center)
+
+    local click = Button(field, 0, 0, 58, 16)
+    click.ZIndex = 15
+
+    local function Set(key, silent)
+        if typeof(key) == "string" then
+            local ok, kc = pcall(function() return Enum.KeyCode[key] end)
+            key = ok and kc or Enum.KeyCode.Unknown
+        end
+
+        Keybind.Value = key or Enum.KeyCode.Unknown
+        keyLabel.Text = "[" .. KeyName(Keybind.Value) .. "]"
+
+        if flag then
+            Flags[flag] = Keybind.Value
+        end
+
+        FireCallbacks(Keybind, Keybind.Value, silent)
+    end
+
+    Keybind.Set = Set
+
+    function Keybind:OnChanged(fn)
+        if type(fn) == "function" then
+            table.insert(self._changed, fn)
+        end
+        return fn
+    end
+
+    if flag then
+        Binds[flag] = {
+            Key = Keybind.Value,
+            Mode = Keybind.Mode,
+            Held = false,
+        }
+
+        BindNames[flag] = name
+        BindLabels[flag] = keyLabel
+        Controls[flag] = function() end
+
+        RegisterFlag(flag, Keybind, function(_)
+            -- keybind values are restored as key codes by config
+        end)
+    end
+
+    click.MouseButton1Click:Connect(function()
+        Listen(flag)
+    end)
+
+    click.MouseButton2Click:Connect(function()
+        OpenBindMenu(click, flag)
+    end)
+
+    Keybind.Instance = row
+    Keybind.Items = { Label = label, Field = field, KeyLabel = keyLabel }
+
+    Set(params.Default or params.default or Enum.KeyCode.Unknown, true)
+    UpdateBindLabel(flag)
+
+    table.insert(self.Elements, Keybind)
+    return setmetatable(Keybind, Library)
+end
+
+--========================================================--
+-- MENU KEYBIND ELEMENT
+--========================================================--
+
+function Library:MenuKeybind(params)
+    params = params or {}
+
+    local name = params.Name or params.name or "Menu key"
+    local width = self.Width - 52
+
     local y = self:Reserve(22)
 
-    Text(
-        self.Body,
-        "Menu key",
-        26, y, 120, 18,
-        Theme.Text
-    )
+    Text(self.Body, name, 26, y, 120, 18, Theme.Text)
 
-    BindLabels.__menu = Text(
-        self.Body,
-        "",
-        self.Width - 78, y, 65, 18,
-        Theme.Secondary,
-        Enum.TextXAlignment.Right
-    )
+    BindLabels.__menu = Text(self.Body, "", self.Width - 78, y, 65, 18,
+        Theme.Secondary, Enum.TextXAlignment.Right)
 
-    local button = Button(
-        self.Body,
-        self.Width - 78, y, 65, 18
-    )
+    local button = Button(self.Body, self.Width - 78, y, 65, 18)
 
     button.Activated:Connect(function()
         Listen("__menu")
     end)
 
     UpdateBindLabel("__menu")
+
+    return setmetatable({ Type = "MenuKeybind", Instance = button }, Library)
+end
+
+--========================================================--
+-- NOTIFICATIONS
+--========================================================--
+
+local NotificationHolder
+
+function Library:Notification(name, duration, color)
+    local screen = EnsureScreen()
+
+    if not NotificationHolder or not NotificationHolder.Parent then
+        NotificationHolder = New("Frame", {
+            Parent = screen,
+            Position = UDim2.new(1, -20, 0, 90 + GuiInset),
+            Size = Offset(220, 0),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            AutomaticSize = Enum.AutomaticSize.Y,
+        })
+
+        New("UIListLayout", {
+            Parent = NotificationHolder,
+            Padding = UDim.new(0, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            HorizontalAlignment = Enum.HorizontalAlignment.Right,
+        })
+    end
+
+    local root = New("Frame", {
+        Parent = NotificationHolder,
+        Size = Offset(220, 32),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel = 0,
+    })
+    Border(root, Theme.Border)
+    AccentFrame(root, 0, 0, 2, 32)
+
+    Text(root, tostring(name or ""), 10, 0, 204, 32, Theme.Text)
+
+    local bar = Frame(root, 0, 31, 220, 1, color or Theme.Accent)
+    AccentObjects[bar] = true
+
+    task.delay(duration or 3, function()
+        if root.Parent then
+            root:Destroy()
+        end
+    end)
+
+    return root
 end
 
 --========================================================--
 -- INPUT HANDLER
 --========================================================--
 
-Connect(UIS.InputBegan, function(input, processed)
+UIS.InputBegan:Connect(function(input, processed)
     local inputType = input.UserInputType
 
     local pointer =
@@ -2932,7 +3071,6 @@ Connect(UIS.InputBegan, function(input, processed)
         if Popup
             and not Inside(Popup, input.Position)
             and not Inside(PopupTarget, input.Position) then
-
             ClosePopup()
         end
 
@@ -2967,8 +3105,15 @@ Connect(UIS.InputBegan, function(input, processed)
 
         if input.KeyCode ~= Enum.KeyCode.Unknown then
             StopListening()
-
             AssignBind(key, input.KeyCode)
+
+            if Binds[key] then
+                local element = Library.SetFlags[key]
+
+                if element and type(element) == "function" then
+                    -- value is kept in Binds; notify callbacks via Flags
+                end
+            end
         end
 
         return
@@ -2983,9 +3128,8 @@ Connect(UIS.InputBegan, function(input, processed)
         return
     end
 
-    if input.KeyCode == Settings.MenuKey then
+    if input.KeyCode == Library.MenuKey and Main then
         ClosePopup()
-
         Main.Visible = not Main.Visible
 
         if Main.Visible and CurrentSubtab then
@@ -3003,11 +3147,9 @@ Connect(UIS.InputBegan, function(input, processed)
         if bind.Key == input.KeyCode and Controls[key] then
             if bind.Mode == "Toggle" then
                 Controls[key](not Flags[key])
-
             elseif bind.Mode == "Hold" then
                 bind.Held = true
                 Controls[key](true)
-
             elseif bind.Mode == "Always" then
                 Controls[key](true)
             end
@@ -3015,16 +3157,13 @@ Connect(UIS.InputBegan, function(input, processed)
     end
 end)
 
-Connect(UIS.InputEnded, function(input)
+UIS.InputEnded:Connect(function(input)
     if input.UserInputType ~= Enum.UserInputType.Keyboard then
         return
     end
 
     for key, bind in pairs(Binds) do
-        if bind.Key == input.KeyCode
-            and bind.Mode == "Hold"
-            and bind.Held then
-
+        if bind.Key == input.KeyCode and bind.Mode == "Hold" and bind.Held then
             bind.Held = false
 
             if Controls[key] then
@@ -3034,7 +3173,7 @@ Connect(UIS.InputEnded, function(input)
     end
 end)
 
-Connect(UIS.WindowFocusReleased, function()
+UIS.WindowFocusReleased:Connect(function()
     Dragging = nil
 
     for key, bind in pairs(Binds) do
@@ -3049,638 +3188,135 @@ Connect(UIS.WindowFocusReleased, function()
 end)
 
 --========================================================--
--- MAIN TABS
---========================================================--
-
-local Rage = Tab("Rage", 52)
-local Visuals = Tab("Visuals", 67)
-local Misc = Tab("Misc", 52)
-local Profile = Tab("Profile", 65)
-local Scripting = Tab("Scripting", 82)
-
---========================================================--
--- RAGE
---========================================================--
-
-do
-    local Aimbot = Rage:Subtab("Aimbot")
-    local Exploits = Rage:Subtab("Exploits")
-    local AntiAim = Rage:Subtab("Anti-aim")
-
-    local General = Section(Aimbot, "General", 0, 0, 233, 379)
-    local Accuracy = Section(Aimbot, "Accuracy", 244, 0, 233, 379)
-
-    General:Toggle("Enabled", "rage_enabled", false)
-    General:Toggle("Silent aim", "rage_silent", false)
-    General:Toggle("Automatic fire", "rage_fire", false)
-    General:Toggle("Automatic knife", "rage_knife", false)
-    General:Toggle("Dormant aimbot", "rage_dormant", false)
-
-    General:Slider("Targets per tick", "rage_targets", 1, 10, 4)
-
-    General:Toggle("Roll resolver", "rage_resolver", false)
-
-    General:Dropdown(
-        "Hitboxes",
-        "rage_hitboxes",
-        {"Head", "Chest", "Stomach", "Arms", "Legs", "Feet"},
-        {"Head", "Chest"},
-        {multi = true}
-    )
-
-    General:Dropdown(
-        "Multipoints",
-        "rage_multipoints",
-        {"Head", "Chest", "Stomach", "Arms", "Legs"},
-        {"Head"},
-        {multi = true}
-    )
-
-    General:Slider("Headscale", "rage_headscale", 0, 100, 0, "%")
-    General:Slider("Pointscale", "rage_pointscale", 0, 100, 0, "%")
-
-    Accuracy:Slider("Hitchance", "rage_hitchance", 0, 100, 45, "%")
-
-    Accuracy:Slider(
-        "Double tap hitchance",
-        "rage_dt_hitchance",
-        0, 100, 0, "%"
-    )
-
-    Accuracy:Toggle("Strict hitchance", "rage_strict", false)
-    Accuracy:Toggle("Accurate fake duck", "rage_duck", false)
-    Accuracy:Toggle("Automatic stop", "rage_stop", false)
-    Accuracy:Toggle("Automatic scope", "rage_scope", false)
-
-    Accuracy:Dropdown(
-        "Body-aim disablers",
-        "rage_body_disablers",
-        {"Moving", "Air", "Low health", "Lethal"},
-        {},
-        {multi = true}
-    )
-
-    Accuracy:Toggle("Delay shot", "rage_delay", false)
-
-    Accuracy:Toggle(
-        "Force body-aim",
-        "rage_body",
-        false,
-        {Mode = "Hold"}
-    )
-
-    Accuracy:Toggle("Force safe point", "rage_safe", false)
-
-    local ExploitBox = Section(Exploits, "General", 0, 0, 233, 379)
-    local ExploitSettings = Section(Exploits, "Settings", 244, 0, 233, 379)
-
-    ExploitBox:Toggle("Enabled", "exploit_enabled", false)
-    ExploitBox:Toggle("Double tap", "exploit_dt", false)
-    ExploitBox:Toggle("Hide shots", "exploit_hide", false)
-
-    ExploitSettings:Dropdown(
-        "Mode",
-        "exploit_mode",
-        {"Default", "Fast", "Defensive"},
-        "Default"
-    )
-
-    ExploitSettings:Slider("Shift", "exploit_shift", 0, 16, 12)
-
-    local AA = Section(AntiAim, "General", 0, 0, 233, 379)
-    local AAOther = Section(AntiAim, "Other", 244, 0, 233, 379)
-
-    AA:Toggle("Enabled", "aa_enabled", false)
-
-    AA:Dropdown(
-        "Pitch",
-        "aa_pitch",
-        {"Default", "Down", "Up", "Zero"},
-        "Default"
-    )
-
-    AA:Dropdown(
-        "Yaw",
-        "aa_yaw",
-        {"Default", "Backward", "Static"},
-        "Default"
-    )
-
-    AA:Slider("Yaw offset", "aa_offset", -180, 180, 0)
-
-    AAOther:Toggle("Freestanding", "aa_freestanding", false)
-    AAOther:Toggle("Inverter", "aa_inverter", false)
-end
-
---========================================================--
--- VISUALS
---========================================================--
-
-do
-    local GeneralSub = Visuals:Subtab("General")
-    local Models = Visuals:Subtab("Models")
-    local World = Visuals:Subtab("World")
-
-    local PlayersSub = Visuals:Subtab("players")
-    local AISub = Visuals:Subtab("ai")
-    local SleepersSub = Visuals:Subtab("sleepers")
-    local DownedSub = Visuals:Subtab("downed")
-    local CorpsesSub = Visuals:Subtab("corpses")
-
-    local General = Section(GeneralSub, "General", 0, 0, 233, 379)
-    local Other = Section(GeneralSub, "Other", 244, 0, 233, 379)
-
-    General:Toggle("players master", "players_master", true)
-
-    local elements = {
-        {"Bounding box", "visual_box", true, RGB(216,202,245)},
-        {"Box fill", "visual_fill", false, RGB(125,98,184)},
-        {"Name", "visual_name", true, RGB(255,255,255)},
-        {"Health bar", "visual_health", true, RGB(144,220,157)},
-        {"Health text", "visual_health_text", false, RGB(255,255,255)},
-        {"Distance", "visual_distance", true, RGB(190,190,197)},
-        {"Weapon", "visual_weapon", false, RGB(221,221,230)},
-        {"Skeleton", "visual_skeleton", false, RGB(255,255,255)},
-    }
-
-    for _, element in ipairs(elements) do
-        General:Toggle(
-            element[1],
-            element[2],
-            element[3],
-            {Color = element[4]}
-        )
-    end
-
-    General:Separator()
-
-    General:Dropdown(
-        "Flags",
-        "visual_flags",
-        {"Name", "Health", "Distance", "Weapon", "Armor", "Status"},
-        {"Health", "Distance"},
-        {multi = true}
-    )
-
-    General:Slider(
-        "Maximum distance",
-        "visual_maxdist",
-        0, 2000, 500, "m"
-    )
-
-    General:Slider(
-        "Transparency",
-        "visual_opacity",
-        0, 100, 25, "%"
-    )
-
-    -- WATERMARK
-
-    Other:Toggle(
-        "Watermark",
-        "watermark",
-        true,
-        {
-            Bind = false,
-            Callback = UpdateWatermark,
-        }
-    )
-
-    Other:Dropdown(
-        "",
-        "watermark_fields",
-        {"name", "time", "fps", "ping"},
-        {"name", "time", "fps", "ping"},
-        {
-            multi = true,
-            Callback = UpdateWatermark,
-        }
-    )
-
-    -- ACTIVE BINDS
-
-    Other:Toggle(
-        "Keybind list",
-        "show_binds",
-        true,
-        {
-            Bind = false,
-            Callback = RefreshBinds,
-        }
-    )
-
-    Other:Toggle("Indicators", "visual_indicators", false)
-    Other:Toggle("Spectator list", "visual_spectators", false)
-
-    Other:Separator()
-
-    Other:Color(
-        "Visible color",
-        "visual_visible_color",
-        RGB(181,154,235)
-    )
-
-    Other:Color(
-        "Hidden color",
-        "visual_hidden_color",
-        RGB(233,125,148)
-    )
-
-    Other:Color(
-        "Outline color",
-        "visual_outline_color",
-        RGB(25,25,29)
-    )
-
-    Other:Separator()
-
-    Other:Button("Reset watermark", function()
-        Watermark.Position = UDim2.new(1, -14, 0, 14)
-    end)
-
-    Other:Button("Reset bind list", function()
-        BindWindow.Position = Offset(20, 200)
-    end)
-
-    -- MODELS
-
-    local LocalModels = Section(Models, "Local chams", 0, 0, 233, 184)
-    local OtherModels = Section(Models, "Other", 0, 195, 233, 184)
-    local EnemyModels = Section(Models, "Enemy chams", 244, 0, 233, 379)
-
-    local Materials = {"Flat", "Metallic", "Glow", "Glass"}
-
-    LocalModels:Toggle(
-        "Enabled",
-        "local_chams",
-        false,
-        {Color = RGB(173,147,230)}
-    )
-
-    LocalModels:Dropdown(
-        "Material",
-        "local_material",
-        Materials,
-        "Flat"
-    )
-
-    LocalModels:Slider(
-        "Transparency",
-        "local_transparency",
-        0, 100, 0, "%"
-    )
-
-    OtherModels:Toggle(
-        "Arms",
-        "model_arms",
-        false,
-        {Color = RGB(255,255,255)}
-    )
-
-    OtherModels:Toggle(
-        "Weapon",
-        "model_weapon",
-        false,
-        {Color = RGB(182,160,232)}
-    )
-
-    OtherModels:Dropdown(
-        "Material",
-        "other_material",
-        Materials,
-        "Flat"
-    )
-
-    EnemyModels:Toggle("Enabled", "enemy_chams", false)
-
-    EnemyModels:Toggle(
-        "Visible",
-        "enemy_visible",
-        true,
-        {Color = RGB(180,148,235)}
-    )
-
-    EnemyModels:Toggle(
-        "Hidden",
-        "enemy_hidden",
-        false,
-        {Color = RGB(234,130,149)}
-    )
-
-    EnemyModels:Dropdown(
-        "Material",
-        "enemy_material",
-        Materials,
-        "Flat"
-    )
-
-    EnemyModels:Slider(
-        "Transparency",
-        "enemy_transparency",
-        0, 100, 0, "%"
-    )
-
-    -- WORLD
-
-    local WorldGeneral = Section(World, "General", 0, 0, 233, 379)
-    local WorldColors = Section(World, "Colors", 244, 0, 233, 379)
-
-    WorldGeneral:Toggle("Night mode", "world_night", false)
-    WorldGeneral:Toggle("Custom skybox", "world_sky", false)
-    WorldGeneral:Toggle("Remove fog", "world_fog", false)
-
-    WorldGeneral:Slider(
-        "Brightness",
-        "world_brightness",
-        0, 100, 50, "%"
-    )
-
-    WorldColors:Color("Ambient color", "ambient_color", RGB(146,135,180))
-    WorldColors:Color("Sky color", "sky_color", RGB(136,162,224))
-    WorldColors:Color("Fog color", "fog_color", RGB(162,155,177))
-
-    -- CATEGORIES
-
-    local function VisualCategory(subtab, title, prefix)
-        local left = Section(subtab, title, 0, 0, 233, 379)
-        local right = Section(subtab, "Settings", 244, 0, 233, 379)
-
-        left:Toggle("enabled", prefix .. "_enabled", false)
-
-        local categoryElements = {
-            {"box", "box", RGB(220,205,250)},
-            {"box fill", "fill", RGB(114,90,155)},
-            {"name", "name", RGB(255,255,255)},
-            {"health bar", "health", RGB(150,223,159)},
-            {"health text", "healthtext", RGB(255,255,255)},
-            {"distance", "distance", RGB(188,188,200)},
-            {"weapon", "weapon", RGB(222,222,230)},
-            {"skeleton", "skeleton", RGB(240,240,240)},
-            {"flags", "flags", RGB(187,162,235)},
-        }
-
-        for _, element in ipairs(categoryElements) do
-            left:Toggle(
-                element[1],
-                prefix .. "_" .. element[2],
-                false,
-                {Color = element[3]}
-            )
-        end
-
-        right:Slider(
-            "maximum distance",
-            prefix .. "_maxdist",
-            0, 2000, 500, "m"
-        )
-
-        right:Slider(
-            "transparency",
-            prefix .. "_opacity",
-            0, 100, 25, "%"
-        )
-
-        right:Dropdown(
-            "box style",
-            prefix .. "_boxstyle",
-            {"default", "corner", "full"},
-            "default"
-        )
-
-        right:Dropdown(
-            "text position",
-            prefix .. "_textpos",
-            {"top", "bottom", "left", "right"},
-            "top"
-        )
-
-        right:Dropdown(
-            "display",
-            prefix .. "_display",
-            {"name", "distance", "health", "weapon", "status"},
-            {"name", "distance"},
-            {multi = true}
-        )
-    end
-
-    VisualCategory(PlayersSub, "players", "category_players")
-    VisualCategory(AISub, "ai", "category_ai")
-    VisualCategory(SleepersSub, "sleepers", "category_sleepers")
-    VisualCategory(DownedSub, "downed", "category_downed")
-    VisualCategory(CorpsesSub, "corpses", "category_corpses")
-end
-
---========================================================--
--- MISC
---========================================================--
-
-do
-    local GeneralSub = Misc:Subtab("General")
-    local SkinsSub = Misc:Subtab("Skins")
-
-    local General = Section(GeneralSub, "General", 0, 0, 233, 379)
-    local Movement = Section(GeneralSub, "Movement", 244, 0, 233, 379)
-
-    General:Slider("Override FOV", "misc_fov", 60, 130, 110, "%")
-    General:Slider("Override zoom FOV", "misc_zoom", 0, 100, 0, "%")
-
-    General:Toggle("Unlock inventory", "misc_inventory", false)
-    General:Toggle("Ping spike", "misc_ping", false)
-    General:Toggle("Clantag spammer", "misc_clantag", false)
-    General:Toggle("Logs", "misc_logs", false)
-    General:Toggle("Preserve killfeed", "misc_killfeed", false)
-    General:Toggle("Automatic purchase", "misc_purchase", false)
-
-    General:Dropdown(
-        "Primary weapon",
-        "misc_primary",
-        {"-", "Rifle", "Sniper", "Scout", "SMG"},
-        "-"
-    )
-
-    General:Dropdown(
-        "Secondary weapon",
-        "misc_secondary",
-        {"-", "Pistol", "Revolver"},
-        "-"
-    )
-
-    General:Dropdown(
-        "Utility",
-        "misc_utility",
-        {"Armor", "Helmet", "Smoke", "Flash", "Grenade"},
-        {},
-        {multi = true}
-    )
-
-    General:Toggle("Unlock hidden convars", "misc_convars", false)
-
-    Movement:Toggle("Infinite duck stamina", "move_duck", false)
-    Movement:Toggle("Quick stop", "move_stop", false)
-
-    Movement:Toggle(
-        "Edge jump",
-        "move_edge",
-        false,
-        {Mode = "Hold"}
-    )
-
-    Movement:Toggle("Bunny hop", "move_bhop", false)
-    Movement:Toggle("Auto strafe", "move_strafe", false)
-
-    Movement:Dropdown(
-        "Movement keys",
-        "move_keys",
-        {"W", "A", "S", "D"},
-        {"W", "A", "S", "D"},
-        {multi = true}
-    )
-
-    Movement:Slider(
-        "Auto strafe smoothing",
-        "move_smoothing",
-        0, 100, 0, "%"
-    )
-
-    Movement:Dropdown(
-        "Leg movement",
-        "move_legs",
-        {"Default", "Slide", "Never slide"},
-        "Default"
-    )
-
-    Movement:Toggle(
-        "Slow motion",
-        "move_slow",
-        false,
-        {Mode = "Hold"}
-    )
-
-    Movement:Toggle(
-        "Auto peek",
-        "move_peek",
-        false,
-        {
-            Mode = "Hold",
-            Color = RGB(177,150,232),
-        }
-    )
-
-    Movement:Dropdown(
-        "Auto peek mode",
-        "move_peek_mode",
-        {"Default", "Retreat", "Manual"},
-        "Default"
-    )
-
-    local Skins = Section(SkinsSub, "General", 0, 0, 233, 379)
-    local SkinSettings = Section(SkinsSub, "Settings", 244, 0, 233, 379)
-
-    Skins:Toggle("Enabled", "skins_enabled", false)
-
-    SkinSettings:Dropdown(
-        "Material",
-        "skins_material",
-        {"Default", "Metallic", "Glass", "Neon"},
-        "Default"
-    )
-
-    SkinSettings:Color(
-        "Skin color",
-        "skins_color",
-        RGB(174,145,235)
-    )
-end
-
---========================================================--
--- CONFIGS
+-- CONFIG
 --========================================================--
 
 local function CopyValues(values)
     local result = {}
 
     for key, value in pairs(values) do
-        result[key] = type(value) == "table"
-            and table.clone(value)
-            or value
+        if typeof(value) == "EnumItem" then
+            result[key] = tostring(value)
+        elseif typeof(value) == "Color3" then
+            result[key] = value:ToHex()
+        else
+            result[key] = type(value) == "table" and table.clone(value) or value
+        end
     end
 
     return result
 end
 
-local function SaveConfig(name)
-    if not name then
-        return
-    end
-
+function Library:GetConfig()
     local savedBinds = {}
+    local savedColors = {}
 
     for key, bind in pairs(Binds) do
         savedBinds[key] = {
-            Key = bind.Key,
+            Key = tostring(bind.Key),
             Mode = bind.Mode,
-            Held = false,
         }
     end
 
-    Configs[name] = {
+    for key, color in pairs(Colors) do
+        savedColors[key] = typeof(color) == "Color3" and color:ToHex() or color
+    end
+
+    local config = {
         Flags = CopyValues(Flags),
-        Colors = table.clone(Colors),
-
+        Colors = savedColors,
         Binds = savedBinds,
-
-        MenuKey = Settings.MenuKey,
-
-        WatermarkPosition = Watermark.Position,
-        BindPosition = BindWindow.Position,
+        MenuKey = tostring(Library.MenuKey),
+        WatermarkPosition = Watermark and Watermark.Position or nil,
+        BindPosition = BindWindow and BindWindow.Position or nil,
     }
+
+    local success, result = pcall(function()
+        return HttpService:JSONEncode(config)
+    end)
+
+    if success then
+        return result
+    end
+
+    return nil
 end
 
-local function LoadConfig(name)
-    local config = Configs[name]
+function Library:LoadConfig(config)
+    if type(config) ~= "string" then
+        return false
+    end
 
-    if not config then
+    local decoded
+
+    local success = pcall(function()
+        decoded = HttpService:JSONDecode(config)
+    end)
+
+    if not success or type(decoded) ~= "table" then
         return false
     end
 
     StopListening()
     ClosePopup()
 
-    Settings.MenuKey = config.MenuKey or Enum.KeyCode.Insert
+    if decoded.MenuKey then
+        local ok, key = pcall(function()
+            return Enum.KeyCode[decoded.MenuKey]
+        end)
+
+        if ok then
+            Library.MenuKey = key
+        end
+    end
 
     for key, bind in pairs(Binds) do
-        local saved = config.Binds[key]
+        local saved = decoded.Binds and decoded.Binds[key]
 
         if saved then
-            bind.Key = saved.Key
+            local ok, kc = pcall(function()
+                return Enum.KeyCode[saved.Key]
+            end)
+
+            bind.Key = ok and kc or nil
             bind.Mode = saved.Mode or "Toggle"
             bind.Held = false
         end
     end
 
-    for key, value in pairs(config.Flags) do
-        if Controls[key] and key ~= "config_name" then
-            if Binds[key] and Binds[key].Mode == "Hold" then
-                Controls[key](false)
+    for key, value in pairs(decoded.Flags or {}) do
+        local set = Library.SetFlags[key]
 
-            elseif type(value) == "table" then
-                Controls[key](table.clone(value))
-
-            else
-                Controls[key](value)
-            end
+        if set then
+            pcall(set, value)
         end
     end
 
-    for key, color in pairs(config.Colors) do
-        ApplyColor(key, color)
+    for key, color in pairs(decoded.Colors or {}) do
+        if type(color) == "string" then
+            local ok, parsed = pcall(function()
+                return Color3.fromHex(color:gsub("#", ""))
+            end)
+
+            if ok then
+                ApplyColor(key, parsed)
+            end
+        elseif typeof(color) == "table" and color.R then
+            ApplyColor(key, RGB(
+                math.floor(color.R * 255 + 0.5),
+                math.floor(color.G * 255 + 0.5),
+                math.floor(color.B * 255 + 0.5)
+            ))
+        end
     end
 
-    Watermark.Position = config.WatermarkPosition
-        or UDim2.new(1, -14, 0, 14)
+    if decoded.WatermarkPosition and Watermark then
+        Watermark.Position = decoded.WatermarkPosition
+    end
 
-    BindWindow.Position = config.BindPosition
-        or Offset(20, 200)
+    if decoded.BindPosition and BindWindow then
+        BindWindow.Position = decoded.BindPosition
+    end
 
     for key in pairs(BindLabels) do
         UpdateBindLabel(key)
@@ -3692,291 +3328,52 @@ local function LoadConfig(name)
     return true
 end
 
---========================================================--
--- PROFILE
---========================================================--
+Library.SaveConfig = function(Self, name)
+    Configs[name] = Self:GetConfig()
+    return Configs[name]
+end
 
-do
-    local ConfigSub = Profile:Subtab("Configs")
-    local InterfaceSub = Profile:Subtab("Interface")
-    local BindSub = Profile:Subtab("Keybinds")
-
-    local ConfigBox = Section(ConfigSub, "Configs", 0, 0, 233, 379)
-    local Actions = Section(ConfigSub, "Actions", 244, 0, 233, 379)
-
-    ConfigBox:Listbox(
-        "",
-        "config_name",
-        {
-            "Default",
-            "Custom 1",
-            "Custom 2",
-            "Custom 3",
-            "Custom 4",
-            "Custom 5",
-        },
-        "Default",
-        6
-    )
-
-    ConfigBox:Label("Session configurations")
-
-    local status
-
-    Actions:Button("Save config", function()
-        SaveConfig(Flags.config_name)
-
-        status.Text = "Saved: " .. Flags.config_name
-    end)
-
-    Actions:Button("Load config", function()
-        if LoadConfig(Flags.config_name) then
-            status.Text = "Loaded: " .. Flags.config_name
-        else
-            status.Text = "Config not found"
-        end
-    end)
-
-    Actions:Button("Delete config", function()
-        Configs[Flags.config_name] = nil
-
-        status.Text = "Config deleted"
-    end)
-
-    Actions:Separator()
-
-    status = Actions:Label("Ready")
-
-    -- INTERFACE
-
-    local Interface = Section(InterfaceSub, "Interface", 0, 0, 233, 379)
-    local Appearance = Section(InterfaceSub, "Appearance", 244, 0, 233, 379)
-
-    Interface:Label("ayanami.ray")
-    Interface:Label("build: live")
-    Interface:Label("size: 630x445")
-
-    Interface:Label(
-        PixelReady
-            and "font: pixel"
-            or "font: source sans"
-    )
-
-    Interface:Separator()
-
-    Interface:MenuKeybind()
-
-    Interface:Toggle(
-        "Tab animations",
-        "tab_animations",
-        true,
-        {
-            Bind = false,
-
-            Callback = function(value)
-                Settings.Animation.Enabled = value
-            end,
-        }
-    )
-
-    Interface:Button("Reset menu position", function()
-        Main.Position = UDim2.fromScale(0.5, 0.5)
-    end)
-
-    Interface:Button("Reset menu key", function()
-        AssignBind("__menu", Enum.KeyCode.Insert)
-    end)
-
-    Interface:Button("Hide menu", function()
-        Main.Visible = false
-    end)
-
-    Appearance:Color(
-        "Accent color",
-        "accent",
-        Theme.Accent
-    )
-
-    Appearance:Separator()
-
-    local presets = {
-        {"Purple", RGB(172,146,230)},
-        {"Blue", RGB(115,163,245)},
-        {"Pink", RGB(242,144,197)},
-        {"Red", RGB(228,105,115)},
-        {"Green", RGB(117,211,154)},
-        {"White", RGB(214,214,224)},
-    }
-
-    for _, preset in ipairs(presets) do
-        Appearance:Button(preset[1], function()
-            ApplyColor("accent", preset[2])
-        end)
+Library.LoadSavedConfig = function(Self, name)
+    local config = Configs[name]
+    if not config then
+        return false
     end
-
-    -- BINDS
-
-    local BindSettings = Section(BindSub, "Keybinds", 0, 0, 233, 379)
-    local BindHelp = Section(BindSub, "Information", 244, 0, 233, 379)
-
-    BindSettings:Button("Toggle bind list", function()
-        Controls.show_binds(not Flags.show_binds)
-    end)
-
-    BindSettings:Button("Clear all binds", function()
-        StopListening()
-
-        for key in pairs(Binds) do
-            ClearBind(key)
-        end
-
-        RefreshBinds()
-    end)
-
-    BindSettings:Button("Reset list position", function()
-        BindWindow.Position = Offset(20, 200)
-    end)
-
-    BindSettings:Button("Reset watermark", function()
-        Watermark.Position = UDim2.new(1, -14, 0, 14)
-    end)
-
-    BindHelp:Label("Left click: assign")
-    BindHelp:Label("Right click: settings")
-    BindHelp:Label("Backspace: clear")
-    BindHelp:Label("Escape: cancel")
-
-    BindHelp:Separator()
-
-    BindHelp:Label("Hold")
-    BindHelp:Label("Active while held")
-
-    BindHelp:Separator()
-
-    BindHelp:Label("Toggle")
-    BindHelp:Label("Press to switch")
-
-    BindHelp:Separator()
-
-    BindHelp:Label("Always")
-    BindHelp:Label("Permanently active")
+    return Self:LoadConfig(config)
 end
 
 --========================================================--
--- SCRIPTING
+-- EXIT
 --========================================================--
 
-do
-    local Scripts = Scripting:Subtab("Scripts")
-
-    local ScriptBox = Section(Scripts, "Scripts", 0, 0, 233, 379)
-    local ScriptSettings = Section(Scripts, "Settings", 244, 0, 233, 379)
-
-    local Rebuild
-    local ScriptStatus
-
-    ScriptBox:Button("Reload active scripts", function()
-        if Rebuild then
-            Rebuild()
-        end
-
-        if ScriptStatus then
-            ScriptStatus.Text = "List refreshed"
-        end
-    end)
-
-    local SetScript
-
-    SetScript, Rebuild = ScriptBox:Listbox(
-        "",
-        "selected_script",
-        {
-            "brightside",
-            "idealtick",
-            "ind",
-            "indicators",
-            "scope",
-            "viewmodel",
-            "watermark",
-            "crosshair",
-        },
-        "brightside",
-        6
-    )
-
-    ScriptBox:Button("Select script", function()
-        ScriptStatus.Text = "Selected: "
-            .. tostring(Flags.selected_script)
-    end)
-
-    ScriptStatus = ScriptBox:Label("Ready")
-
-    ScriptSettings:Toggle("Enabled", "script_enabled", false)
-    ScriptSettings:Toggle("Notifications", "script_notifications", true)
-
-    ScriptSettings:Color(
-        "Accent color",
-        "script_accent",
-        Theme.Accent
-    )
-
-    ScriptSettings:Slider(
-        "Opacity",
-        "script_opacity",
-        0, 100, 100, "%"
-    )
-
-    ScriptSettings:Separator()
-
-    ScriptSettings:Dropdown(
-        "Elements",
-        "script_elements",
-        {"indicator", "watermark", "crosshair", "viewmodel"},
-        {"indicator", "watermark"},
-        {multi = true}
-    )
-end
-
---========================================================--
--- INITIALIZATION
---========================================================--
-
-SelectTab(Visuals)
-
-for key in pairs(BindLabels) do
-    UpdateBindLabel(key)
-end
-
-RefreshBinds()
-UpdateWatermark()
-
-SaveConfig("Default")
-
---========================================================--
--- CLEANUP
---========================================================--
-
-Screen.Destroying:Connect(function()
-    CancelAnimation()
-
-    Dragging = nil
-    Listening = nil
+function Library:Exit()
+    if Screen and Screen.Parent then
+        Screen:Destroy()
+    end
 
     for _, connection in ipairs(Connections) do
-        connection:Disconnect()
+        pcall(function() connection:Disconnect() end)
     end
 
-    if CameraConnection then
-        CameraConnection:Disconnect()
+    for _, thread in ipairs(Library.Threads) do
+        pcall(function() coroutine.close(thread) end)
     end
 
     if Atlas then
-        pcall(function()
-            Atlas:Destroy()
-        end)
+        pcall(function() Atlas:Destroy() end)
     end
-end)
 
-print("[ayanami.ray] interface loaded")
-print("[ayanami.ray] tab animations: 0.2s")
-print("[ayanami.ray] pixel font:", PixelReady)
+    Library = nil
+    getgenv().Library = nil
+    _G.Library = nil
+end
+
+
+
+--========================================================--
+-- EXPORT
+--========================================================--
+
+_G.Library = Library
+getgenv().Library = Library
+
+return Library
