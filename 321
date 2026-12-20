@@ -1,18 +1,16 @@
 --[[
     ayanami.ray
-    UI Library v2.5
-    Compact Animated Edition
+    UI Library v2.6
+    Neon Edition
 
-    Features:
-    - Custom compact pixel font
-    - Dynamic sections
-    - Independent scrolling columns
-    - Animated watermark
-    - Animated keybind list
-    - Dynamic theme system
-    - Config system
-    - Notifications
-    - Cleanup system
+    Custom Compact Pixel Font
+    Animated Window Accent
+    Dynamic Neon
+    Animated Watermark
+    Animated Keybind List
+    Dynamic Sections
+    Config System
+    Theme System
 ]]
 
 local Players = game:GetService("Players")
@@ -32,14 +30,17 @@ local O = UDim2.fromOffset
 local U = UDim2.new
 local V = Vector2.new
 
-local floor = math.floor
 local clamp = math.clamp
-local max = math.max
-local min = math.min
+local floor = math.floor
 local round = math.round
+local min = math.min
+local max = math.max
+
+local White = RGB(255, 255, 255)
+local Black = RGB(0, 0, 0)
 
 local Library = {
-    Version = "2.5",
+    Version = "2.6",
 
     Flags = {},
     SetFlags = {},
@@ -60,10 +61,10 @@ local Library = {
     Configs = {},
     UnloadCallbacks = {},
 
-    Destroyed = false,
-    UIVisible = true,
-
     MenuKey = Enum.KeyCode.Insert,
+
+    UIVisible = true,
+    Destroyed = false,
 
     Animation = {
         Enabled = true,
@@ -110,6 +111,22 @@ local Library = {
             Keybind = 19,
             Textbox = 42,
             Separator = 10
+        },
+
+        Neon = {
+            Enabled = true,
+
+            Size = 14,
+            Intensity = 0.65,
+
+            Pulse = true,
+            PulseSpeed = 1.8,
+            PulseStrength = 0.10,
+
+            AccentLine = true,
+            AccentHeight = 2,
+            AnimatedAccent = true,
+            AccentGlow = true
         },
 
         Overlays = {
@@ -161,7 +178,6 @@ local Library = {
         DropdownBackground = RGB(16, 17, 21),
         DropdownSelected = RGB(39, 36, 47),
         DropdownHover = RGB(29, 30, 36),
-
         DropdownText = RGB(240, 240, 245)
     }
 }
@@ -172,24 +188,32 @@ local Settings = Library.Settings
 local Theme = Library.Theme
 
 local Elements = Settings.Elements
+local NeonSettings = Settings.Neon
 local OverlaySettings = Settings.Overlays
 
 local Screen
 local Popup
 local PopupTarget
-local Dragging
 local Listening
+local Dragging
 
-local ThemeObjects = setmetatable({}, { __mode = "k" })
-local Gradients = setmetatable({}, { __mode = "k" })
+local function Weak()
+    return setmetatable({}, {
+        __mode = "k"
+    })
+end
 
-local AnimatedLines = setmetatable({}, { __mode = "k" })
-local DecoratedBinds = setmetatable({}, { __mode = "k" })
+local ThemeObjects = Weak()
+local Gradients = Weak()
+local FieldGradients = Weak()
 
-local White = RGB(255, 255, 255)
-local Black = RGB(0, 0, 0)
+local AnimatedLines = Weak()
+local NeonObjects = Weak()
+local DecoratedBinds = Weak()
 
---// Utilities
+--==================================================
+-- UTILITIES
+--==================================================
 
 local function Safe(callback, ...)
     if type(callback) ~= "function" then
@@ -206,20 +230,20 @@ local function Safe(callback, ...)
     return result
 end
 
-local function Remove(array, value)
-    local index = table.find(array, value)
-
-    if index then
-        table.remove(array, index)
-    end
-end
-
 local function Default(value, fallback)
     if value == nil then
         return fallback
     end
 
     return value
+end
+
+local function Remove(array, value)
+    local index = table.find(array, value)
+
+    if index then
+        table.remove(array, index)
+    end
 end
 
 local function Mix(current, target, speed, dt)
@@ -283,12 +307,12 @@ function Library:Create(class, properties, parent)
     return New(class, properties, parent)
 end
 
-function Library:SafeCall(callback, ...)
-    return Safe(callback, ...)
-end
-
 function Library:Tween(object, properties, duration)
     return Tween(object, properties, duration)
+end
+
+function Library:SafeCall(callback, ...)
+    return Safe(callback, ...)
 end
 
 function Library:Connect(signal, callback)
@@ -303,7 +327,9 @@ function Library:OnUnload(callback)
     table.insert(Library.UnloadCallbacks, callback)
 end
 
---// Theme
+--==================================================
+-- THEME SYSTEM
+--==================================================
 
 local function Paint(object, property, color)
     if typeof(color) == "Color3" then
@@ -312,6 +338,7 @@ local function Paint(object, property, color)
         end
 
         object[property] = color
+
         return
     end
 
@@ -351,11 +378,7 @@ function Library:AddToTheme(object, property, color)
 end
 
 function Library:ChangeTheme(name, color)
-    if not Theme[name] then
-        return false
-    end
-
-    if typeof(color) ~= "Color3" then
+    if not Theme[name] or typeof(color) ~= "Color3" then
         return false
     end
 
@@ -363,8 +386,8 @@ function Library:ChangeTheme(name, color)
 
     for object, properties in pairs(ThemeObjects) do
         if object.Parent then
-            for property, themeName in pairs(properties) do
-                if themeName == name then
+            for property, key in pairs(properties) do
+                if key == name then
                     object[property] = color
                 end
             end
@@ -378,8 +401,19 @@ function Library:ChangeTheme(name, color)
             end
         end
 
-        for _, object in pairs(AnimatedLines) do
-            object:UpdateColor()
+        for _, accent in pairs(AnimatedLines) do
+            accent:UpdateColor()
+        end
+    end
+
+    if name == "DropdownTop" or name == "DropdownBottom" then
+        for gradient in pairs(FieldGradients) do
+            if gradient.Parent then
+                gradient.Color = ColorSequence.new(
+                    Theme.DropdownTop,
+                    Theme.DropdownBottom
+                )
+            end
         end
     end
 
@@ -388,7 +422,9 @@ end
 
 Library.ChangeItemTheme = Library.ChangeTheme
 
---// Basic constructors
+--==================================================
+-- GUI CONSTRUCTORS
+--==================================================
 
 local function Frame(parent, position, size, color)
     local frame = New("Frame", {
@@ -422,12 +458,12 @@ end
 
 local function Hit(parent, position, size)
     return New("TextButton", {
-        AutoButtonColor = false,
-
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-
         Text = "",
+
+        BorderSizePixel = 0,
+        BackgroundTransparency = 1,
+
+        AutoButtonColor = false,
 
         Position = position or O(0, 0),
         Size = size or U(1, 0, 1, 0),
@@ -460,7 +496,7 @@ local function Field(parent, position, size)
 
     Border(field, "Black")
 
-    New("UIGradient", {
+    local gradient = New("UIGradient", {
         Rotation = 90,
 
         Color = ColorSequence.new(
@@ -469,16 +505,19 @@ local function Field(parent, position, size)
         )
     }, field)
 
+    FieldGradients[gradient] = true
+
     return field
 end
 
 local function Scroll(parent, position, size)
     local scroll = New("ScrollingFrame", {
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-
         Position = position,
         Size = size,
+
+        BackgroundTransparency = 1,
+
+        BorderSizePixel = 0,
 
         CanvasSize = O(0, 0),
 
@@ -498,27 +537,25 @@ local function Scroll(parent, position, size)
     return scroll
 end
 
---// Custom compact pixel font
+--==================================================
+-- CUSTOM PIXEL FONT
+--==================================================
 
 local Pixel = {
     Name = "ayanami.pixel compact",
 
     Enabled = false,
+
     Height = 12,
 
     Metrics = {},
-
-    Renderers = setmetatable({}, {
-        __mode = "k"
-    })
+    Renderers = Weak()
 }
 
 Library.PixelFont = Pixel
 
 local Atlas
 local AtlasContent
-
--- Each pair of hexadecimal digits represents one row.
 
 local Glyphs = {
     a = {5, "00000E010F11110F0000"},
@@ -615,6 +652,7 @@ local Glyphs = {
     [">"] = {4, "00080402010204080000"},
 
     ["|"] = {1, "01010101010101010000"},
+
     ["#"] = {5, "000A1F0A0A1F0A000000"},
     ["*"] = {5, "00150E1F0E1500000000"},
 
@@ -639,6 +677,7 @@ local Glyphs = {
 local function BuildAtlas()
     if AtlasContent then
         Pixel.Enabled = true
+
         return true
     end
 
@@ -657,7 +696,10 @@ local function BuildAtlas()
         local cellHeight = 14
 
         local width = columns * cellWidth
-        local height = math.ceil(#symbols / columns) * cellHeight
+
+        local height = math.ceil(
+            #symbols / columns
+        ) * cellHeight
 
         Atlas = AssetService:CreateEditableImage({
             Size = V(width, height)
@@ -668,7 +710,8 @@ local function BuildAtlas()
         local pixels = buffer.create(width * height * 4)
 
         local function Put(x, y, value)
-            if x < 0 or y < 0 or x >= width or y >= height then
+            if x < 0 or y < 0
+                or x >= width or y >= height then
                 return
             end
 
@@ -689,8 +732,11 @@ local function BuildAtlas()
             local glyphWidth = glyph[1]
             local data = glyph[2]
 
-            local x0 = ((index - 1) % columns) * cellWidth + 2
-            local y0 = floor((index - 1) / columns) * cellHeight + 2
+            local x0 = ((index - 1) % columns)
+                * cellWidth + 2
+
+            local y0 = floor((index - 1) / columns)
+                * cellHeight + 2
 
             local points = {}
 
@@ -709,13 +755,16 @@ local function BuildAtlas()
                     )
 
                     if bit32.band(value, mask) ~= 0 then
-                        table.insert(points, V(x0 + x, y0 + y))
+                        table.insert(points, V(
+                            x0 + x,
+                            y0 + y
+                        ))
 
                         if bold == 1 then
-                            table.insert(
-                                points,
-                                V(x0 + x + 1, y0 + y)
-                            )
+                            table.insert(points, V(
+                                x0 + x + 1,
+                                y0 + y
+                            ))
                         end
                     end
                 end
@@ -802,18 +851,16 @@ local function Normalize(value)
     value = tostring(value or "")
 
     if Settings.PixelLowercase then
-        value = string.lower(value)
+        return string.lower(value)
     end
 
     return value
 end
 
 function Pixel:Measure(value)
-    value = Normalize(value)
-
     local width = 0
 
-    for _, code in utf8.codes(value) do
+    for _, code in utf8.codes(Normalize(value)) do
         local symbol = utf8.char(code)
 
         if symbol == " " then
@@ -851,6 +898,7 @@ end
 
 local function LocalWidth(object)
     local scale = 1
+
     local parent = object
 
     while parent and parent ~= Screen do
@@ -863,7 +911,9 @@ local function LocalWidth(object)
         parent = parent.Parent
     end
 
-    return round(object.AbsoluteSize.X / max(scale, 0.01))
+    return round(
+        object.AbsoluteSize.X / max(scale, 0.01)
+    )
 end
 
 local function PixelText(label)
@@ -877,14 +927,14 @@ local function PixelText(label)
     holder.ClipsDescendants = true
 
     local images = {}
+
     local focused = false
 
     local isInput = label:IsA("TextBox")
-    local placeholder = isInput and label.PlaceholderText or ""
 
-    if isInput then
-        label.PlaceholderText = ""
-    end
+    local placeholder = isInput
+        and label.PlaceholderText
+        or ""
 
     local function Render()
         if not label.Parent then
@@ -892,6 +942,7 @@ local function PixelText(label)
         end
 
         local raw = label.Text
+
         local empty = isInput and raw == "" and not focused
 
         if empty then
@@ -947,9 +998,9 @@ local function PixelText(label)
             end
 
             if available >= dotsWidth then
-                table.insert(symbols, ".")
-                table.insert(symbols, ".")
-                table.insert(symbols, ".")
+                for _ = 1, 3 do
+                    table.insert(symbols, ".")
+                end
 
                 width += dotsWidth
             end
@@ -982,8 +1033,8 @@ local function PixelText(label)
                     image = New("ImageLabel", {
                         Name = "Glyph",
 
-                        BorderSizePixel = 0,
                         BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
 
                         ImageContent = AtlasContent,
 
@@ -1006,7 +1057,11 @@ local function PixelText(label)
                     or label.TextColor3
 
                 image.Position = U(0, x, 0.5, 0)
-                image.Size = O(metric.Size.X, metric.Size.Y)
+
+                image.Size = O(
+                    metric.Size.X,
+                    metric.Size.Y
+                )
 
                 x += metric.Advance
             end
@@ -1032,11 +1087,13 @@ local function PixelText(label)
     if isInput then
         label.Focused:Connect(function()
             focused = true
+
             Render()
         end)
 
         label.FocusLost:Connect(function()
             focused = false
+
             Render()
         end)
     end
@@ -1120,8 +1177,8 @@ function Library:RefreshPixelFont()
     end
 end
 
-function Library:SetPixelFont(enabled)
-    Settings.PixelFont = enabled == true
+function Library:SetPixelFont(value)
+    Settings.PixelFont = value == true
 
     if Settings.PixelFont and not Pixel.Enabled then
         BuildAtlas()
@@ -1130,21 +1187,23 @@ function Library:SetPixelFont(enabled)
     Library:RefreshPixelFont()
 end
 
-function Library:SetPixelLowercase(enabled)
-    Settings.PixelLowercase = enabled == true
+function Library:SetPixelLowercase(value)
+    Settings.PixelLowercase = value == true
 
     Library:RefreshPixelFont()
-end
-
-function Library:GetPixelTextWidth(value)
-    return TextWidth(value)
 end
 
 function Library:GetPixelFont()
     return Pixel
 end
 
---// Root
+function Library:GetPixelTextWidth(value)
+    return TextWidth(value)
+end
+
+--==================================================
+-- ROOT AND POPUPS
+--==================================================
 
 local function EnsureScreen()
     if Screen and Screen.Parent then
@@ -1155,10 +1214,10 @@ local function EnsureScreen()
 
     local parent = Player:WaitForChild("PlayerGui")
 
-    local old = parent:FindFirstChild("ayanami.ray")
+    local previous = parent:FindFirstChild("ayanami.ray")
 
-    if old then
-        old:Destroy()
+    if previous then
+        previous:Destroy()
     end
 
     Screen = New("ScreenGui", {
@@ -1166,6 +1225,7 @@ local function EnsureScreen()
 
         IgnoreGuiInset = true,
         ResetOnSpawn = false,
+
         AutoLocalize = false,
 
         DisplayOrder = 1000,
@@ -1184,20 +1244,21 @@ local function EnsureScreen()
     return Screen
 end
 
---// Popup system
-
 local function ClosePopup()
-    if Popup then
-        Popup:Destroy()
-    end
+    local old = Popup
 
     Popup = nil
     PopupTarget = nil
+
+    if old then
+        old:Destroy()
+    end
 end
 
 local function OpenPopup(target, width, height)
     if Popup and PopupTarget == target then
         ClosePopup()
+
         return nil
     end
 
@@ -1205,8 +1266,8 @@ local function OpenPopup(target, width, height)
 
     local viewport = Viewport()
 
-    width = min(width, viewport.X - 8)
-    height = min(height, viewport.Y - 8)
+    width = min(width, max(1, viewport.X - 8))
+    height = min(height, max(1, viewport.Y - 8))
 
     local position = target.AbsolutePosition
     local size = target.AbsoluteSize
@@ -1253,12 +1314,16 @@ local function Inside(object, point)
         and point.Y <= position.Y + size.Y
 end
 
---// Dragging
+--==================================================
+-- DRAGGING
+--==================================================
 
 local function StartDrag(input, owner, callback)
     Dragging = {
         Input = input,
+
         Owner = owner,
+
         Callback = callback,
 
         Touch = input.UserInputType == Enum.UserInputType.Touch
@@ -1271,10 +1336,10 @@ local function DragControl(object, callback)
     object.Active = true
 
     object.InputBegan:Connect(function(input)
-        local inputType = input.UserInputType
+        local kind = input.UserInputType
 
-        if inputType == Enum.UserInputType.MouseButton1
-            or inputType == Enum.UserInputType.Touch then
+        if kind == Enum.UserInputType.MouseButton1
+            or kind == Enum.UserInputType.Touch then
 
             StartDrag(input, object, callback)
         end
@@ -1285,10 +1350,11 @@ local function Draggable(handle, root)
     handle.Active = true
 
     handle.InputBegan:Connect(function(input)
-        local inputType = input.UserInputType
+        local kind = input.UserInputType
 
-        if inputType ~= Enum.UserInputType.MouseButton1
-            and inputType ~= Enum.UserInputType.Touch then
+        if kind ~= Enum.UserInputType.MouseButton1
+            and kind ~= Enum.UserInputType.Touch then
+
             return
         end
 
@@ -1313,7 +1379,9 @@ function Library:MakeDraggable(handle, root)
     Draggable(handle, root or handle)
 end
 
---// Animated accent system
+--==================================================
+-- ANIMATED ACCENT
+--==================================================
 
 local function AnimatedAccent(parent)
     local line = Frame(
@@ -1333,7 +1401,7 @@ local function AnimatedAccent(parent)
         Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, RGB(155, 155, 155)),
             ColorSequenceKeypoint.new(0.25, RGB(225, 225, 225)),
-            ColorSequenceKeypoint.new(0.5, RGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(0.5, White),
             ColorSequenceKeypoint.new(0.75, RGB(225, 225, 225)),
             ColorSequenceKeypoint.new(1, RGB(155, 155, 155))
         })
@@ -1368,13 +1436,15 @@ local function AnimatedAccent(parent)
     local glow = Frame(
         parent,
         O(0, 2),
-        U(1, 0, 0, 6),
+        U(1, 0, 0, 7),
         "Accent"
     )
 
     glow.Name = "AccentGlow"
     glow.ZIndex = 2
-    glow.BackgroundTransparency = OverlaySettings.GlowTransparency
+
+    glow.BackgroundTransparency =
+        OverlaySettings.GlowTransparency
 
     New("UIGradient", {
         Rotation = 90,
@@ -1393,7 +1463,9 @@ local function AnimatedAccent(parent)
         Glow = glow,
 
         Offset = 0,
-        Disabled = false
+
+        Disabled = false,
+        IsWindowAccent = false
     }
 
     function object:UpdateColor()
@@ -1418,43 +1490,382 @@ function Library:AnimatedAccent(parent)
     return AnimatedAccent(parent)
 end
 
-function Library:SetAccentAnimation(enabled)
-    OverlaySettings.AnimatedAccent = enabled == true
+function Library:SetAccentAnimation(value)
+    OverlaySettings.AnimatedAccent = value == true
 end
 
-function Library:SetAccentSpeed(speed)
+function Library:SetAccentSpeed(value)
     OverlaySettings.AccentSpeed = clamp(
-        tonumber(speed) or 0.55,
+        tonumber(value) or 0.55,
         0.05,
         3
     )
 end
 
 function Library:SetAccentBrightness(value)
-    OverlaySettings.AccentBrightness = clamp(value, 0, 1)
+    OverlaySettings.AccentBrightness = clamp(
+        tonumber(value) or 0.65,
+        0,
+        1
+    )
 
     for _, object in pairs(AnimatedLines) do
         object:UpdateColor()
     end
 end
 
-function Library:SetOverlayGlow(enabled)
-    OverlaySettings.Glow = enabled == true
+function Library:SetOverlayGlow(value)
+    OverlaySettings.Glow = value == true
 end
 
 function Library:SetGlowTransparency(value)
-    OverlaySettings.GlowTransparency = clamp(value, 0, 1)
+    OverlaySettings.GlowTransparency = clamp(
+        tonumber(value) or 0.84,
+        0,
+        1
+    )
 end
 
---// Window
+--==================================================
+-- NEON SYSTEM V2.6
+--==================================================
+
+local function CreateNeon(root)
+    local container = Frame(
+        root,
+        O(0, 0),
+        U(1, 0, 1, 0)
+    )
+
+    container.Name = "NeonContainer"
+
+    container.BackgroundTransparency = 1
+    container.ClipsDescendants = false
+
+    container.ZIndex = 0
+
+    local object = {
+        Root = root,
+        Container = container,
+
+        Layers = {},
+
+        LastIntensity = -1,
+        LastSize = -1,
+
+        Enabled = true
+    }
+
+    function object:Rebuild()
+        for _, layer in ipairs(self.Layers) do
+            layer.Frame:Destroy()
+        end
+
+        table.clear(self.Layers)
+
+        local size = clamp(
+            floor(NeonSettings.Size),
+            1,
+            35
+        )
+
+        for i = 1, size do
+            local distance = (i - 1) / size
+
+            local layer = Frame(
+                self.Container,
+
+                O(-i, -i),
+
+                U(
+                    1,
+                    i * 2,
+                    1,
+                    i * 2
+                )
+            )
+
+            layer.Name = "NeonLayer_" .. i
+
+            layer.ZIndex = 0
+            layer.BackgroundTransparency = 1
+
+            local stroke = Border(layer, "Accent")
+
+            stroke.Thickness = 1
+            stroke.Transparency = 1
+
+            table.insert(self.Layers, {
+                Frame = layer,
+
+                Stroke = stroke,
+
+                Falloff = math.pow(
+                    1 - distance,
+                    2.4
+                )
+            })
+        end
+
+        self.LastIntensity = -1
+        self.LastSize = size
+    end
+
+    function object:Update(now)
+        local enabled = NeonSettings.Enabled
+            and self.Enabled
+            and self.Root.Visible
+
+        self.Container.Visible = enabled
+
+        if not enabled then
+            return
+        end
+
+        local size = clamp(
+            floor(NeonSettings.Size),
+            1,
+            35
+        )
+
+        if self.LastSize ~= size then
+            self:Rebuild()
+        end
+
+        local intensity = NeonSettings.Intensity
+
+        if NeonSettings.Pulse and Library.Animation.Enabled then
+            intensity += math.sin(
+                now * NeonSettings.PulseSpeed
+            ) * NeonSettings.PulseStrength
+        end
+
+        intensity = clamp(intensity, 0, 1)
+
+        if math.abs(
+            self.LastIntensity - intensity
+        ) < 0.003 then
+            return
+        end
+
+        self.LastIntensity = intensity
+
+        for _, layer in ipairs(self.Layers) do
+            local brightness = layer.Falloff
+                * intensity
+                * 0.55
+
+            layer.Stroke.Transparency = clamp(
+                1 - brightness,
+                0,
+                1
+            )
+        end
+    end
+
+    function object:SetVisible(value)
+        self.Enabled = value == true
+
+        self:Update(os.clock())
+    end
+
+    function object:Destroy()
+        NeonObjects[self.Root] = nil
+
+        if self.Container.Parent then
+            self.Container:Destroy()
+        end
+
+        table.clear(self.Layers)
+    end
+
+    object:Rebuild()
+    object:Update(os.clock())
+
+    NeonObjects[root] = object
+
+    root.Destroying:Connect(function()
+        NeonObjects[root] = nil
+    end)
+
+    return object
+end
+
+local function CreateWindowAccent(root)
+    local holder = Frame(
+        root,
+        O(0, 0),
+        U(1, 0, 0, 12)
+    )
+
+    holder.Name = "WindowAccent"
+
+    holder.ZIndex = 20
+
+    holder.ClipsDescendants = false
+
+    local accent = AnimatedAccent(holder)
+
+    accent.IsWindowAccent = true
+
+    accent.Root.Size = U(
+        1,
+        0,
+        0,
+        NeonSettings.AccentHeight
+    )
+
+    accent.Root.ZIndex = 21
+    accent.Shine.ZIndex = 22
+
+    accent.Glow.Position = O(
+        0,
+        NeonSettings.AccentHeight
+    )
+
+    accent.Glow.Size = U(
+        1,
+        0,
+        0,
+        7
+    )
+
+    accent.Glow.ZIndex = 20
+
+    accent.Disabled = not NeonSettings.AnimatedAccent
+
+    holder.Visible = NeonSettings.AccentLine
+
+    return {
+        Holder = holder,
+        Accent = accent
+    }
+end
+
+function Library:SetNeon(value)
+    NeonSettings.Enabled = value == true
+
+    for _, object in pairs(NeonObjects) do
+        object:Update(os.clock())
+    end
+end
+
+function Library:SetNeonSize(value)
+    local size = clamp(
+        floor(tonumber(value) or 14),
+        1,
+        35
+    )
+
+    if NeonSettings.Size == size then
+        return
+    end
+
+    NeonSettings.Size = size
+
+    for _, object in pairs(NeonObjects) do
+        object:Update(os.clock())
+    end
+end
+
+function Library:SetNeonIntensity(value)
+    NeonSettings.Intensity = clamp(
+        tonumber(value) or 0.65,
+        0,
+        1
+    )
+
+    for _, object in pairs(NeonObjects) do
+        object.LastIntensity = -1
+
+        object:Update(os.clock())
+    end
+end
+
+function Library:SetNeonPulse(value)
+    NeonSettings.Pulse = value == true
+end
+
+function Library:SetNeonPulseSpeed(value)
+    NeonSettings.PulseSpeed = clamp(
+        tonumber(value) or 1.8,
+        0.1,
+        8
+    )
+end
+
+function Library:SetNeonPulseStrength(value)
+    NeonSettings.PulseStrength = clamp(
+        tonumber(value) or 0.10,
+        0,
+        0.5
+    )
+end
+
+function Library:SetWindowAccent(value)
+    NeonSettings.AccentLine = value == true
+
+    for _, window in ipairs(Library.Windows) do
+        window.AccentLine.Holder.Visible =
+            NeonSettings.AccentLine
+    end
+end
+
+function Library:SetWindowAccentAnimation(value)
+    NeonSettings.AnimatedAccent = value == true
+
+    for _, window in ipairs(Library.Windows) do
+        window.AccentLine.Accent.Disabled =
+            not NeonSettings.AnimatedAccent
+    end
+end
+
+function Library:SetWindowAccentHeight(value)
+    NeonSettings.AccentHeight = clamp(
+        floor(tonumber(value) or 2),
+        1,
+        5
+    )
+
+    for _, window in ipairs(Library.Windows) do
+        local accent = window.AccentLine.Accent
+
+        accent.Root.Size = U(
+            1,
+            0,
+            0,
+            NeonSettings.AccentHeight
+        )
+
+        accent.Glow.Position = O(
+            0,
+            NeonSettings.AccentHeight
+        )
+    end
+end
+
+function Library:SetWindowAccentGlow(value)
+    NeonSettings.AccentGlow = value == true
+end
+
+--==================================================
+-- WINDOW
+--==================================================
 
 function Library:Window(params)
     params = params or {}
 
     EnsureScreen()
 
-    local width = max(500, params.Width or Settings.Width)
-    local height = max(300, params.Height or Settings.Height)
+    local width = max(
+        500,
+        params.Width or Settings.Width
+    )
+
+    local height = max(
+        300,
+        params.Height or Settings.Height
+    )
 
     local window = setmetatable({
         Kind = "Window",
@@ -1476,15 +1887,22 @@ function Library:Window(params)
 
     local root = Frame(
         Screen,
+
         params.Position or U(0.5, 0, 0.5, 0),
+
         O(width, height),
+
         "Main"
     )
 
     root.Name = "Window"
+
     root.AnchorPoint = V(0.5, 0.5)
+
     root.Visible = Library.UIVisible
     root.Active = true
+
+    root.ClipsDescendants = false
 
     Border(root, "Black")
 
@@ -1501,6 +1919,14 @@ function Library:Window(params)
     window.Scale = New("UIScale", {
         Scale = 1
     }, root)
+
+    -- Neon
+
+    window.Neon = CreateNeon(root)
+
+    -- Animated top accent
+
+    window.AccentLine = CreateWindowAccent(root)
 
     local topbar = Frame(
         root,
@@ -1520,9 +1946,12 @@ function Library:Window(params)
 
     local logo = Text(
         topbar,
+
         window.Name,
+
         O(7, 0),
         O(94, 22),
+
         "Text"
     )
 
@@ -1544,7 +1973,10 @@ function Library:Window(params)
     window.ContentArea = Frame(
         root,
         O(140, 33),
-        O(window.ContentWidth, window.ContentHeight)
+        O(
+            window.ContentWidth,
+            window.ContentHeight
+        )
     )
 
     local footer = Frame(
@@ -1565,18 +1997,25 @@ function Library:Window(params)
 
     Text(
         footer,
+
         params.Build or "build: live",
+
         O(7, 0),
         U(0.5, -7, 1, 0),
+
         "Gray"
     )
 
     Text(
         footer,
+
         "active user: " .. Player.Name,
+
         U(0.5, 0, 0, 0),
         U(0.5, -7, 1, 0),
+
         "Gray",
+
         Enum.TextXAlignment.Right
     )
 
@@ -1620,6 +2059,22 @@ function Library:Window(params)
         self.Root.Position = U(0.5, 0, 0.5, 0)
     end
 
+    function window:SetNeon(value)
+        self.Neon:SetVisible(value)
+    end
+
+    function window:GetNeon()
+        return self.Neon
+    end
+
+    function window:SetAccentVisible(value)
+        self.AccentLine.Holder.Visible = value == true
+    end
+
+    function window:SetAccentAnimated(value)
+        self.AccentLine.Accent.Disabled = value == false
+    end
+
     window:UpdateScale()
 
     table.insert(Library.Windows, window)
@@ -1630,9 +2085,10 @@ end
 function Library:SetUIVisible(value)
     Library.UIVisible = value == true
 
-    ClosePopup()
-
     Listening = nil
+    Dragging = nil
+
+    ClosePopup()
 
     for _, window in ipairs(Library.Windows) do
         if window.Root.Parent then
@@ -1645,7 +2101,9 @@ function Library:ToggleUI()
     Library:SetUIVisible(not Library.UIVisible)
 end
 
---// Pages
+--==================================================
+-- PAGE
+--==================================================
 
 function Library:Page(params)
     params = params or {}
@@ -1658,6 +2116,7 @@ function Library:Page(params)
         Kind = "Page",
 
         Window = window,
+
         Name = params.Name or "page",
 
         Subtabs = {},
@@ -1680,17 +2139,23 @@ function Library:Page(params)
 
     page.Title = Text(
         tab,
+
         page.Name,
+
         O(0, 0),
         U(1, 0, 1, -1),
+
         "Gray",
+
         Enum.TextXAlignment.Center
     )
 
     page.Line = Frame(
         tab,
+
         U(0, 5, 1, -2),
         U(1, -10, 0, 2),
+
         "Accent"
     )
 
@@ -1700,6 +2165,7 @@ function Library:Page(params)
 
     page.Side = Scroll(
         window.Sidebar,
+
         O(0, 0),
         U(1, 0, 1, 0)
     )
@@ -1708,6 +2174,7 @@ function Library:Page(params)
 
     page.Container = Frame(
         window.ContentArea,
+
         O(0, 0),
         U(1, 0, 1, 0)
     )
@@ -1726,7 +2193,9 @@ function Library:Page(params)
 
             Paint(
                 other.Title,
+
                 "TextColor3",
+
                 selected and "Text" or "Gray"
             )
         end
@@ -1748,17 +2217,23 @@ function Library:Page(params)
     return page
 end
 
---// Dynamic columns
+--==================================================
+-- DYNAMIC SECTIONS
+--==================================================
 
 local function ResizeSection(section)
     if section.Removed then
         return
     end
 
-    local contentHeight = section.Cursor + section.PaddingBottom
+    local contentHeight = section.Cursor
+        + section.PaddingBottom
+
     local headerHeight = Settings.Section.HeaderHeight
 
-    local required = headerHeight + contentHeight + 2
+    local required = headerHeight
+        + contentHeight
+        + 2
 
     local height = section.AutoSize
         and required
@@ -1781,7 +2256,10 @@ local function ResizeSection(section)
         section.Height - headerHeight - 2
     )
 
-    section.Body.Position = O(0, headerHeight + 1)
+    section.Body.Position = O(
+        0,
+        headerHeight + 1
+    )
 
     section.Body.Size = O(
         section.Width,
@@ -1825,6 +2303,7 @@ local function UpdateColumn(column)
                 )
 
                 cursor += section.Height
+
                 count += 1
             end
         end
@@ -1873,6 +2352,7 @@ function Library:SubPage(params)
 
     local tab = Frame(
         page.Side,
+
         O(5, page.Cursor),
         O(110, 22)
     )
@@ -1881,7 +2361,10 @@ function Library:SubPage(params)
 
     page.Cursor += 23
 
-    page.Side.CanvasSize = O(0, page.Cursor + 5)
+    page.Side.CanvasSize = O(
+        0,
+        page.Cursor + 5
+    )
 
     sub.Line = Frame(
         tab,
@@ -1894,14 +2377,18 @@ function Library:SubPage(params)
 
     sub.Title = Text(
         tab,
+
         sub.Name,
+
         O(9, 0),
         U(1, -11, 1, 0),
+
         "Gray"
     )
 
     local content = Frame(
         page.Container,
+
         O(0, 0),
         U(1, 0, 1, 0)
     )
@@ -1913,17 +2400,22 @@ function Library:SubPage(params)
 
     local gap = Settings.Section.ColumnGap
 
-    local columnWidth = floor(
+    local width = floor(
         (window.ContentWidth - gap) / 2
     )
 
     for side = 1, 2 do
-        local x = (side - 1) * (columnWidth + gap)
+        local x = (side - 1) * (width + gap)
 
         local instance = Scroll(
             content,
+
             O(x - 1, -1),
-            O(columnWidth + 2, window.ContentHeight + 2)
+
+            O(
+                width + 2,
+                window.ContentHeight + 2
+            )
         )
 
         instance.Name = side == 1
@@ -1933,7 +2425,9 @@ function Library:SubPage(params)
         instance:GetPropertyChangedSignal(
             "CanvasPosition"
         ):Connect(function()
-            if PopupTarget and PopupTarget:IsDescendantOf(instance) then
+            if PopupTarget
+                and PopupTarget:IsDescendantOf(instance) then
+
                 ClosePopup()
             end
         end)
@@ -1941,12 +2435,13 @@ function Library:SubPage(params)
         sub.Columns[side] = {
             Side = side,
 
-            Instance = instance,
-
-            Width = columnWidth,
+            Width = width,
             Height = window.ContentHeight,
 
+            Instance = instance,
+
             Sections = {},
+
             ContentHeight = 0
         }
     end
@@ -1967,7 +2462,9 @@ function Library:SubPage(params)
 
             Paint(
                 other.Title,
+
                 "TextColor3",
+
                 selected and "Text" or "Gray"
             )
         end
@@ -2006,8 +2503,6 @@ local function GetSide(sub, side)
         and 1
         or 2
 end
-
---// Sections
 
 function Library:Section(params)
     params = params or {}
@@ -2061,6 +2556,7 @@ function Library:Section(params)
             or Settings.Section.PaddingBottom,
 
         Items = {},
+
         Removed = false
     }, Library)
 
@@ -2068,12 +2564,15 @@ function Library:Section(params)
 
     section.Root = Frame(
         column.Instance,
+
         O(1, 1),
         O(section.Width, section.MinHeight),
+
         "Section"
     )
 
     section.Root.Name = section.Name
+
     section.Root.Visible = section.Visible
     section.Root.ClipsDescendants = true
 
@@ -2081,33 +2580,56 @@ function Library:Section(params)
 
     section.Header = Frame(
         section.Root,
+
         O(0, 0),
-        U(1, 0, 0, Settings.Section.HeaderHeight),
+
+        U(
+            1,
+            0,
+            0,
+            Settings.Section.HeaderHeight
+        ),
+
         "Header"
     )
 
     section.HeaderLine = Frame(
         section.Root,
+
         O(0, Settings.Section.HeaderHeight),
+
         U(1, 0, 0, 1),
+
         "Border"
     )
 
     section.Title = Text(
         section.Header,
+
         section.Name,
+
         O(8, 0),
         U(1, -16, 1, 0),
+
         "Text"
     )
 
     section.Body = Scroll(
         section.Root,
+
         O(0, 22),
         O(section.Width, 1)
     )
 
-    section.Body.Name = "Body"
+    section.Body:GetPropertyChangedSignal(
+        "CanvasPosition"
+    ):Connect(function()
+        if PopupTarget
+            and PopupTarget:IsDescendantOf(section.Body) then
+
+            ClosePopup()
+        end
+    end)
 
     function section:Reserve(height)
         local position = self.Cursor
@@ -2141,7 +2663,9 @@ function Library:Section(params)
             self.AutoSize = true
         else
             self.AutoSize = false
-            self.FixedHeight = tonumber(value) or self.MinHeight
+
+            self.FixedHeight = tonumber(value)
+                or self.MinHeight
         end
 
         UpdateColumn(self.Column)
@@ -2169,13 +2693,17 @@ function Library:Section(params)
     end
 
     function section:SetPaddingBottom(value)
-        self.PaddingBottom = max(0, tonumber(value) or 0)
+        self.PaddingBottom = max(
+            0,
+            tonumber(value) or 0
+        )
 
         UpdateColumn(self.Column)
     end
 
     function section:SetVisible(value)
         self.Visible = value == true
+
         self.Root.Visible = self.Visible
 
         if not self.Visible then
@@ -2234,7 +2762,9 @@ function Library:Section(params)
                 Listening = nil
             end
 
-            if item.Flag and Library.Controls[item.Flag] == item then
+            if item.Flag
+                and Library.Controls[item.Flag] == item then
+
                 Library.Controls[item.Flag] = nil
                 Library.SetFlags[item.Flag] = nil
 
@@ -2302,12 +2832,19 @@ local function Row(section, height)
 
     return Frame(
         section.Body,
+
         O(8, y),
-        O(section.Width - 16, height)
+
+        O(
+            section.Width - 16,
+            height
+        )
     )
 end
 
---// Element system
+--==================================================
+-- ELEMENT SYSTEM
+--==================================================
 
 local function Element(section, kind, params)
     params = params or {}
@@ -2405,7 +2942,9 @@ function Library:SetFlag(flag, value, silent)
     end
 end
 
---// Keybind system
+--==================================================
+-- KEYBIND SYSTEM
+--==================================================
 
 local KeyAliases = {
     LeftControl = "ctrl",
@@ -2471,6 +3010,7 @@ local function NormalizeMode(value)
 
     if value == "hold" then
         return "Hold"
+
     elseif value == "always" then
         return "Always"
     end
@@ -2486,6 +3026,7 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
     end
 
     object.Key = ParseKey(initialKey)
+
     object.Mode = NormalizeMode(params.Mode)
 
     object.IsToggle = isToggle
@@ -2497,29 +3038,38 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
 
     local background = Frame(
         row,
+
         U(1, -24 - offset, 0, 2),
+
         O(24, 14),
+
         "Header"
     )
 
     background.Name = "KeybindBackground"
     background.ZIndex = 7
+
     background.BackgroundTransparency = 0.35
 
     local stroke = Border(background, "Border")
 
     local label = Text(
         background,
+
         "-",
+
         O(0, -1),
         U(1, 0, 1, 2),
+
         "Gray",
+
         Enum.TextXAlignment.Center
     )
 
     label.ZIndex = 8
 
     local button = Hit(background)
+
     button.ZIndex = 10
 
     object.BindLabel = label
@@ -2546,9 +3096,12 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
         end
 
         local listening = Listening == object
+
         local active = object:GetActive()
 
-        local key = listening and "..." or KeyName(object.Key)
+        local key = listening
+            and "..."
+            or KeyName(object.Key)
 
         local width = clamp(
             TextWidth(key) + 12,
@@ -2565,14 +3118,13 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
             2
         )
 
-        if label.Text ~= key then
-            label.Text = key
-        end
+        label.Text = key
 
         local textColor = "Gray"
 
         if listening or (active and object.Key) then
             textColor = "Accent"
+
         elseif self.Hovered then
             textColor = "Text"
         end
@@ -2581,8 +3133,12 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
 
         Paint(
             stroke,
+
             "Color",
-            (listening or self.Hovered) and "Accent" or "Border"
+
+            (listening or self.Hovered)
+                and "Accent"
+                or "Border"
         )
 
         self.LastKey = object.Key
@@ -2591,14 +3147,15 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
     end
 
     DecoratedBinds[object] = decoration
-
     Library.Binds[object] = true
 
     function object:SetActive(value, silent)
         value = value == true
 
         if self.IsToggle then
-            self:Set(value, silent)
+            if self.Value ~= value then
+                self:Set(value, silent)
+            end
         else
             if self.Active == value then
                 return
@@ -2625,17 +3182,13 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
 
         self.Key = ParseKey(value)
 
-        if not self.IsToggle then
-            self.Value = self.Key
+        if self.IsMenuKey then
+            self.Key = self.Key or Enum.KeyCode.Insert
 
-            if self.Flag then
-                Library.Flags[self.Flag] = self.Key
-            end
+            Library.MenuKey = self.Key
         end
 
-        if self.IsMenuKey then
-            Library.MenuKey = self.Key or Enum.KeyCode.Insert
-            self.Key = Library.MenuKey
+        if not self.IsToggle then
             self.Value = self.Key
 
             if self.Flag then
@@ -2681,6 +3234,7 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
 
     button.MouseEnter:Connect(function()
         decoration.Hovered = true
+
         decoration:Update()
 
         Tween(background, {
@@ -2690,6 +3244,7 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
 
     button.MouseLeave:Connect(function()
         decoration.Hovered = false
+
         decoration:Update()
 
         Tween(background, {
@@ -2700,7 +3255,11 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
     button.Activated:Connect(function()
         ClosePopup()
 
-        Listening = Listening ~= object and object or nil
+        if Listening == object then
+            Listening = nil
+        else
+            Listening = object
+        end
 
         decoration:Update()
     end)
@@ -2712,7 +3271,11 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
 
         Listening = nil
 
-        local popup = OpenPopup(background, 96, 84)
+        local popup = OpenPopup(
+            background,
+            96,
+            84
+        )
 
         if not popup then
             return
@@ -2726,23 +3289,36 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
         }) do
             local item = Frame(
                 popup,
+
                 O(2, 2 + (index - 1) * 20),
+
                 U(1, -4, 0, 20)
             )
 
-            local title = Text(
+            Text(
                 item,
+
                 mode,
+
                 O(6, 0),
+
                 U(1, -12, 1, 0),
-                object.Mode == mode and "Accent" or "Text"
+
+                object.Mode == mode
+                    and "Accent"
+                    or "Text"
             )
 
             local hit = Hit(item)
 
             hit.MouseEnter:Connect(function()
                 item.BackgroundTransparency = 0
-                Paint(item, "BackgroundColor3", "DropdownHover")
+
+                Paint(
+                    item,
+                    "BackgroundColor3",
+                    "DropdownHover"
+                )
             end)
 
             hit.MouseLeave:Connect(function()
@@ -2779,7 +3355,10 @@ local function AttachBind(object, row, params, isToggle, rightOffset)
     decoration:Update()
 end
 
---// Colorpicker
+--==================================================
+-- COMPACT COLORPICKER V2.6
+-- RGB LABEL REMOVED
+--==================================================
 
 local function ParseColor(value)
     if typeof(value) == "Color3" then
@@ -2788,7 +3367,9 @@ local function ParseColor(value)
 
     if type(value) == "string" then
         local success, color = pcall(function()
-            return Color3.fromHex(value:gsub("#", ""))
+            local hex = value:gsub("#", "")
+
+            return Color3.fromHex(hex)
         end)
 
         if success then
@@ -2807,30 +3388,41 @@ local function CreateColorpicker(section, params, existingRow, offset)
         Elements.Colorpicker
     )
 
-    local object = Element(section, "Colorpicker", params)
+    local object = Element(
+        section,
+        "Colorpicker",
+        params
+    )
 
     object.Root = row
 
     if not existingRow then
         object.Label = Text(
             row,
+
             object.Name,
+
             O(0, 0),
             U(1, -28, 1, 0),
+
             "Text"
         )
     end
 
     local swatch = Frame(
         row,
+
         U(1, -19 - (offset or 0), 0, 4),
+
         O(18, 10),
+
         White
     )
 
     Border(swatch, "Black")
 
     local hit = Hit(swatch)
+
     hit.ZIndex = 10
 
     object.Swatch = swatch
@@ -2862,12 +3454,20 @@ local function CreateColorpicker(section, params, existingRow, offset)
     end)
 
     object:Set(
-        params.Default or params.Color or Theme.Accent,
+        ParseColor(params.Default)
+            or ParseColor(params.Color)
+            or Theme.Accent,
         true
     )
 
     hit.Activated:Connect(function()
-        local popup = OpenPopup(swatch, 182, 185)
+        -- Reduced height from 185px to 156px
+
+        local popup = OpenPopup(
+            swatch,
+            182,
+            156
+        )
 
         if not popup then
             return
@@ -2879,8 +3479,11 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
         local sv = Frame(
             popup,
+
             O(8, 8),
+
             O(140, 110),
+
             Color3.fromHSV(h, 1, 1)
         )
 
@@ -2888,8 +3491,11 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
         local saturation = Frame(
             sv,
+
             O(0, 0),
+
             U(1, 0, 1, 0),
+
             White
         )
 
@@ -2899,8 +3505,11 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
         local valueLayer = Frame(
             sv,
+
             O(0, 0),
+
             U(1, 0, 1, 0),
+
             Black
         )
 
@@ -2924,8 +3533,11 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
         local hue = Frame(
             popup,
+
             O(156, 8),
+
             O(17, 110),
+
             White
         )
 
@@ -2946,13 +3558,17 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
         New("UIGradient", {
             Rotation = 90,
+
             Color = ColorSequence.new(sequence)
         }, hue)
 
         local hueMarker = Frame(
             hue,
+
             O(-1, 0),
+
             U(1, 2, 0, 2),
+
             White
         )
 
@@ -2960,18 +3576,27 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
         Border(hueMarker, "Black")
 
+        -- HEX input
+
         local hexField = Field(
             popup,
+
             O(8, 128),
+
             O(112, 19)
         )
 
         local hex = Input(hexField, "#ffffff")
 
+        -- Previous color preview
+
         local old = Frame(
             popup,
+
             O(128, 128),
+
             O(45, 19),
+
             oldColor
         )
 
@@ -2980,15 +3605,6 @@ local function CreateColorpicker(section, params, existingRow, offset)
         Hit(old).Activated:Connect(function()
             object:Set(oldColor)
         end)
-
-        local rgb = Text(
-            popup,
-            "",
-            O(8, 153),
-            O(165, 22),
-            "Gray",
-            Enum.TextXAlignment.Center
-        )
 
         refreshPopup = function()
             if not popup.Parent then
@@ -3011,19 +3627,23 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
             sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
 
-            marker.Position = U(s, 0, 1 - v, 0)
-            hueMarker.Position = U(0, -1, h, -1)
+            marker.Position = U(
+                s,
+                0,
+                1 - v,
+                0
+            )
+
+            hueMarker.Position = U(
+                0,
+                -1,
+                h,
+                -1
+            )
 
             if not hex:IsFocused() then
                 hex.Text = "#" .. color:ToHex()
             end
-
-            rgb.Text = string.format(
-                "%d, %d, %d",
-                round(color.R * 255),
-                round(color.G * 255),
-                round(color.B * 255)
-            )
         end
 
         DragControl(Hit(sv), function(position)
@@ -3041,7 +3661,9 @@ local function CreateColorpicker(section, params, existingRow, offset)
                 1
             )
 
-            object:Set(Color3.fromHSV(h, s, v))
+            object:Set(
+                Color3.fromHSV(h, s, v)
+            )
         end)
 
         DragControl(Hit(hue), function(position)
@@ -3052,7 +3674,9 @@ local function CreateColorpicker(section, params, existingRow, offset)
                 1
             )
 
-            object:Set(Color3.fromHSV(h, s, v))
+            object:Set(
+                Color3.fromHSV(h, s, v)
+            )
         end)
 
         hex.FocusLost:Connect(function()
@@ -3060,7 +3684,7 @@ local function CreateColorpicker(section, params, existingRow, offset)
 
             if color then
                 object:Set(color)
-            else
+            elseif refreshPopup then
                 refreshPopup()
             end
         end)
@@ -3081,30 +3705,48 @@ end
 
 Library.ColorPicker = Library.Colorpicker
 
---// Toggle
+--==================================================
+-- TOGGLE
+--==================================================
 
 function Library:Toggle(params)
     params = params or {}
 
-    local object = Element(self, "Toggle", params)
+    local object = Element(
+        self,
+        "Toggle",
+        params
+    )
 
-    local row = Row(self, Elements.Toggle)
+    local row = Row(
+        self,
+        Elements.Toggle
+    )
 
     object.Root = row
 
     local checkbox = Frame(
         row,
+
         O(0, 4),
+
         O(10, 10),
+
         "Checkbox"
     )
 
-    local outline = Border(checkbox, "Black")
+    local outline = Border(
+        checkbox,
+        "Black"
+    )
 
     local fill = Frame(
         checkbox,
+
         O(1, 1),
+
         O(8, 8),
+
         White
     )
 
@@ -3120,27 +3762,36 @@ function Library:Toggle(params)
                 and params.Colorpicker
                 or {
                     Flag = params.ColorFlag,
+
                     Default = params.Color or Theme.Accent
                 }
         }
     end
 
     local colorSpace = #colors * 24
+
     local bindEnabled = params.Bind ~= false
 
-    local right = colorSpace + (bindEnabled and 55 or 0)
+    local right = colorSpace
+        + (bindEnabled and 55 or 0)
 
     object.Label = Text(
         row,
+
         object.Name,
+
         O(17, 0),
+
         U(1, -17 - right, 1, 0),
+
         "Gray"
     )
 
     local hit = Hit(
         row,
+
         O(0, 0),
+
         U(1, -right, 1, 0)
     )
 
@@ -3151,7 +3802,9 @@ function Library:Toggle(params)
 
         Paint(
             object.Label,
+
             "TextColor3",
+
             value and "Text" or "Gray"
         )
 
@@ -3179,7 +3832,13 @@ function Library:Toggle(params)
     object:Set(params.Default == true, true)
 
     if bindEnabled then
-        AttachBind(object, row, params, true, colorSpace)
+        AttachBind(
+            object,
+            row,
+            params,
+            true,
+            colorSpace
+        )
     end
 
     object.Colorpickers = {}
@@ -3192,20 +3851,32 @@ function Library:Toggle(params)
             (index - 1) * 24
         )
 
-        table.insert(object.Colorpickers, picker)
+        table.insert(
+            object.Colorpickers,
+            picker
+        )
     end
 
     return object
 end
 
---// Slider
+--==================================================
+-- SLIDER
+--==================================================
 
 function Library:Slider(params)
     params = params or {}
 
-    local object = Element(self, "Slider", params)
+    local object = Element(
+        self,
+        "Slider",
+        params
+    )
 
-    local row = Row(self, Elements.Slider)
+    local row = Row(
+        self,
+        Elements.Slider
+    )
 
     object.Root = row
 
@@ -3232,25 +3903,37 @@ function Library:Slider(params)
 
     object.Label = Text(
         row,
+
         object.Name,
+
         O(0, 0),
+
         U(1, -65, 0, 16),
+
         "Text"
     )
 
     local valueLabel = Text(
         row,
+
         "",
+
         U(1, -80, 0, 0),
+
         O(80, 16),
+
         "Gray",
+
         Enum.TextXAlignment.Right
     )
 
     local bar = Frame(
         row,
+
         O(0, 19),
+
         U(1, 0, 0, 7),
+
         "Slider"
     )
 
@@ -3258,7 +3941,9 @@ function Library:Slider(params)
 
     local fill = Frame(
         bar,
+
         O(0, 0),
+
         U(0, 0, 1, 0)
     )
 
@@ -3273,16 +3958,28 @@ function Library:Slider(params)
 
         value = round(value * multiplier) / multiplier
 
-        value = clamp(value, minimum, maximum)
+        value = clamp(
+            value,
+            minimum,
+            maximum
+        )
 
         local ratio = maximum == minimum
             and 0
             or (value - minimum) / (maximum - minimum)
 
-        fill.Size = U(ratio, 0, 1, 0)
+        fill.Size = U(
+            ratio,
+            0,
+            1,
+            0
+        )
 
         valueLabel.Text = prefix
-            .. string.format("%." .. decimals .. "f", value)
+            .. string.format(
+                "%." .. decimals .. "f",
+                value
+            )
             .. suffix
 
         Fire(object, value, silent)
@@ -3290,7 +3987,9 @@ function Library:Slider(params)
 
     local hit = Hit(
         row,
+
         O(0, 15),
+
         U(1, 0, 0, 15)
     )
 
@@ -3315,7 +4014,9 @@ function Library:Slider(params)
     return object
 end
 
---// Dropdown and searchbox
+--==================================================
+-- DROPDOWN AND SEARCHBOX
+--==================================================
 
 local function SelectControl(section, params, searchable)
     params = params or {}
@@ -3327,17 +4028,23 @@ local function SelectControl(section, params, searchable)
 
     local object = Element(
         section,
+
         searchable and "Searchbox" or "Dropdown",
+
         params
     )
 
-    object.Items = table.clone(params.Items or params.Values or {})
+    object.Items = table.clone(
+        params.Items or params.Values or {}
+    )
+
     object.Multi = params.Multi == true
 
     object.Search = ""
 
     local row = Row(
         section,
+
         searchable
             and 47 + visibleRows * 19
             or Elements.Dropdown
@@ -3347,15 +4054,21 @@ local function SelectControl(section, params, searchable)
 
     object.Label = Text(
         row,
+
         object.Name,
+
         O(0, 0),
+
         U(1, 0, 0, 16),
+
         "Text"
     )
 
     local field = Field(
         row,
+
         O(0, 18),
+
         U(1, 0, 0, 18)
     )
 
@@ -3373,8 +4086,11 @@ local function SelectControl(section, params, searchable)
 
         local background = Frame(
             row,
+
             O(0, 40),
+
             U(1, 0, 0, visibleRows * 19),
+
             "DropdownBackground"
         )
 
@@ -3382,31 +4098,45 @@ local function SelectControl(section, params, searchable)
 
         list = Scroll(
             background,
+
             O(0, 0),
+
             U(1, 0, 1, 0)
         )
     else
         selectedText = Text(
             field,
+
             "",
+
             O(5, 0),
+
             U(1, -24, 1, 0),
+
             "DropdownText"
         )
 
         arrow = Text(
             field,
+
             "▼",
+
             U(1, -17, 0, 0),
+
             O(15, 18),
+
             "Gray",
+
             Enum.TextXAlignment.Center
         )
     end
 
     local function IsSelected(item)
         if object.Multi then
-            return table.find(object.Value or {}, item) ~= nil
+            return table.find(
+                object.Value or {},
+                item
+            ) ~= nil
         end
 
         return object.Value == item
@@ -3420,8 +4150,11 @@ local function SelectControl(section, params, searchable)
         if object.Multi then
             local result = {}
 
-            for _, value in ipairs(object.Value or {}) do
-                table.insert(result, tostring(value))
+            for _, item in ipairs(object.Value or {}) do
+                table.insert(
+                    result,
+                    tostring(item)
+                )
             end
 
             selectedText.Text = #result > 0
@@ -3463,8 +4196,11 @@ local function SelectControl(section, params, searchable)
 
                 local entry = Frame(
                     list,
+
                     O(0, cursor),
+
                     U(1, -2, 0, 19),
+
                     selected
                         and "DropdownSelected"
                         or "DropdownBackground"
@@ -3472,10 +4208,16 @@ local function SelectControl(section, params, searchable)
 
                 Text(
                     entry,
+
                     value,
+
                     O(6, 0),
+
                     U(1, -12, 1, 0),
-                    selected and "Accent" or "DropdownText"
+
+                    selected
+                        and "Accent"
+                        or "DropdownText"
                 )
 
                 local hit = Hit(entry)
@@ -3502,7 +4244,9 @@ local function SelectControl(section, params, searchable)
 
                 hit.Activated:Connect(function()
                     if object.Multi then
-                        local values = table.clone(object.Value or {})
+                        local values = table.clone(
+                            object.Value or {}
+                        )
 
                         if table.find(values, item) then
                             Remove(values, item)
@@ -3524,7 +4268,10 @@ local function SelectControl(section, params, searchable)
             end
         end
 
-        list.CanvasSize = O(0, cursor)
+        list.CanvasSize = O(
+            0,
+            cursor
+        )
     end
 
     Register(object, function(value, silent)
@@ -3532,7 +4279,9 @@ local function SelectControl(section, params, searchable)
             local values = {}
 
             if type(value) ~= "table" then
-                value = value ~= nil and {value} or {}
+                value = value ~= nil
+                    and {value}
+                    or {}
             end
 
             for _, item in ipairs(value) do
@@ -3545,7 +4294,7 @@ local function SelectControl(section, params, searchable)
 
             value = values
         else
-            if not table.find(object.Items, value) then
+            if value == nil or not table.find(object.Items, value) then
                 value = params.AutoSelect ~= false
                     and object.Items[1]
                     or nil
@@ -3555,6 +4304,7 @@ local function SelectControl(section, params, searchable)
         Fire(object, value, silent)
 
         UpdateText()
+
         rebuild()
     end)
 
@@ -3573,12 +4323,14 @@ local function SelectControl(section, params, searchable)
     function object:Add(item)
         if not table.find(self.Items, item) then
             table.insert(self.Items, item)
+
             self:Refresh(self.Items, true)
         end
     end
 
     function object:Remove(item)
         Remove(self.Items, item)
+
         self:Refresh(self.Items, true)
     end
 
@@ -3605,11 +4357,15 @@ local function SelectControl(section, params, searchable)
             "Text"
         ):Connect(function()
             object.Search = searchInput.Text
+
             rebuild()
         end)
     else
         Hit(field).Activated:Connect(function()
-            local maximum = max(1, params.Max or 7)
+            local maximum = max(
+                1,
+                params.Max or 7
+            )
 
             local count = max(
                 1,
@@ -3618,7 +4374,9 @@ local function SelectControl(section, params, searchable)
 
             local popup = OpenPopup(
                 field,
+
                 max(100, field.AbsoluteSize.X),
+
                 count * 19 + 4
             )
 
@@ -3630,7 +4388,9 @@ local function SelectControl(section, params, searchable)
 
             list = Scroll(
                 popup,
+
                 O(2, 2),
+
                 U(1, -4, 1, -4)
             )
 
@@ -3662,40 +4422,64 @@ end
 Library.SearchBox = Library.Searchbox
 Library.Listbox = Library.Searchbox
 
---// Button
+--==================================================
+-- BUTTON
+--==================================================
 
 function Library:Button(params)
     params = params or {}
 
-    local object = Element(self, "Button", params)
+    local object = Element(
+        self,
+        "Button",
+        params
+    )
 
-    local row = Row(self, Elements.Button)
+    local row = Row(
+        self,
+        Elements.Button
+    )
 
     object.Root = row
 
     local field = Field(
         row,
+
         O(0, 2),
+
         U(1, 0, 0, 19)
     )
 
     object.Label = Text(
         field,
+
         object.Name,
+
         O(0, 0),
+
         U(1, 0, 1, 0),
+
         "Text",
+
         Enum.TextXAlignment.Center
     )
 
     local hit = Hit(field)
 
     hit.MouseEnter:Connect(function()
-        Paint(object.Label, "TextColor3", "Accent")
+        Paint(
+            object.Label,
+            "TextColor3",
+            "Accent"
+        )
     end)
 
     hit.MouseLeave:Connect(function()
-        Paint(object.Label, "TextColor3", "Text")
+        Paint(
+            object.Label,
+            "TextColor3",
+            "Text"
+        )
     end)
 
     function object:Press()
@@ -3711,7 +4495,9 @@ function Library:Button(params)
     return object
 end
 
---// Label
+--==================================================
+-- LABEL
+--==================================================
 
 function Library:Label(params)
     if type(params) ~= "table" then
@@ -3720,7 +4506,11 @@ function Library:Label(params)
         }
     end
 
-    local object = Element(self, "Label", params)
+    local object = Element(
+        self,
+        "Label",
+        params
+    )
 
     local row = Row(
         self,
@@ -3731,15 +4521,24 @@ function Library:Label(params)
 
     object.Label = Text(
         row,
+
         params.Text or params.Name or "",
+
         O(0, 0),
+
         U(1, 0, 1, 0),
+
         params.Color or "Gray",
+
         params.Alignment
     )
 
     function object:SetColor(value)
-        Paint(self.Label, "TextColor3", value)
+        Paint(
+            self.Label,
+            "TextColor3",
+            value
+        )
     end
 
     Register(object, function(value, silent)
@@ -3761,43 +4560,62 @@ function Library:Label(params)
     return object
 end
 
---// Separator
-
 function Library:Separator()
-    local row = Row(self, Elements.Separator)
+    local row = Row(
+        self,
+        Elements.Separator
+    )
 
     Frame(
         row,
+
         O(0, 4),
+
         U(1, 0, 0, 1),
+
         "Border"
     )
 
     return row
 end
 
---// Textbox
+--==================================================
+-- TEXTBOX
+--==================================================
 
 function Library:Textbox(params)
     params = params or {}
 
-    local object = Element(self, "Textbox", params)
+    local object = Element(
+        self,
+        "Textbox",
+        params
+    )
 
-    local row = Row(self, Elements.Textbox)
+    local row = Row(
+        self,
+        Elements.Textbox
+    )
 
     object.Root = row
 
     object.Label = Text(
         row,
+
         object.Name,
+
         O(0, 0),
+
         U(1, 0, 0, 16),
+
         "Text"
     )
 
     local field = Field(
         row,
+
         O(0, 18),
+
         U(1, 0, 0, 18)
     )
 
@@ -3812,7 +4630,14 @@ function Library:Textbox(params)
         value = tostring(value or "")
 
         if params.MaxLength then
-            value = value:sub(1, params.MaxLength)
+            local cut = utf8.offset(
+                value,
+                params.MaxLength + 1
+            )
+
+            if cut then
+                value = value:sub(1, cut - 1)
+            end
         end
 
         box.Text = value
@@ -3824,7 +4649,10 @@ function Library:Textbox(params)
         object:Set(box.Text)
     end)
 
-    object:Set(params.Default or "", true)
+    object:Set(
+        params.Default or "",
+        true
+    )
 
     return object
 end
@@ -3832,25 +4660,44 @@ end
 Library.TextBox = Library.Textbox
 Library.Input = Library.Textbox
 
---// Standalone keybind
+--==================================================
+-- STANDALONE KEYBIND
+--==================================================
 
 function Library:Keybind(params)
     params = params or {}
 
-    local object = Element(self, "Keybind", params)
-    local row = Row(self, Elements.Keybind)
+    local object = Element(
+        self,
+        "Keybind",
+        params
+    )
+
+    local row = Row(
+        self,
+        Elements.Keybind
+    )
 
     object.Root = row
 
     object.Label = Text(
         row,
+
         object.Name,
+
         O(0, 0),
+
         U(1, -56, 1, 0),
+
         "Text"
     )
 
-    AttachBind(object, row, params, false)
+    AttachBind(
+        object,
+        row,
+        params,
+        false
+    )
 
     Register(object, function(value, silent)
         object:SetKey(value, silent)
@@ -3870,23 +4717,30 @@ function Library:MenuKeybind(params)
     params = table.clone(params or {})
 
     params.Name = params.Name or "menu key"
+
     params.Flag = params.Flag or "menu_key"
 
     params.Default = params.Default or Library.MenuKey
 
     params.IsMenuKey = true
+
     params.Mode = "Toggle"
 
     return self:Keybind(params)
 end
 
---// Overlay root
+--==================================================
+-- OVERLAY ROOT
+--==================================================
 
 local function OverlayRoot(position, size)
     local root = Frame(
         EnsureScreen(),
+
         position,
+
         size,
+
         "Main"
     )
 
@@ -3897,7 +4751,9 @@ local function OverlayRoot(position, size)
 
     local border = Frame(
         root,
+
         O(1, 1),
+
         U(1, -2, 1, -2)
     )
 
@@ -3905,8 +4761,11 @@ local function OverlayRoot(position, size)
 
     local background = Frame(
         root,
+
         O(2, 2),
+
         U(1, -4, 1, -4),
+
         "Header"
     )
 
@@ -3924,7 +4783,9 @@ local function OverlayRoot(position, size)
     return root
 end
 
---// Animated watermark
+--==================================================
+-- ANIMATED WATERMARK
+--==================================================
 
 function Library:Watermark(params)
     if type(params) == "string" then
@@ -3944,6 +4805,7 @@ function Library:Watermark(params)
 
     local root = OverlayRoot(
         params.Position or O(15, 15),
+
         O(100, height)
     )
 
@@ -3978,12 +4840,16 @@ function Library:Watermark(params)
 
     local content = Frame(
         root,
+
         O(0, 2),
+
         U(1, 0, 1, -2)
     )
 
     content.Name = "Content"
+
     content.ZIndex = 4
+
     content.ClipsDescendants = true
 
     object.Content = content
@@ -3996,9 +4862,13 @@ function Library:Watermark(params)
         if not label then
             label = Text(
                 content,
+
                 "",
+
                 O(0, 0),
+
                 O(1, height - 2),
+
                 "Text"
             )
 
@@ -4013,6 +4883,7 @@ function Library:Watermark(params)
         self.Ping = ping or self.Ping
 
         local cursor = 10
+
         local index = 0
         local fieldCount = 0
 
@@ -4026,6 +4897,7 @@ function Library:Watermark(params)
             index += 1
 
             local label = self:GetPart(index)
+
             local width = TextWidth(value) + 2
 
             label.Visible = true
@@ -4035,9 +4907,17 @@ function Library:Watermark(params)
             end
 
             label.Position = O(cursor, 0)
-            label.Size = O(width, self.Height - 2)
 
-            Paint(label, "TextColor3", color or "Text")
+            label.Size = O(
+                width,
+                self.Height - 2
+            )
+
+            Paint(
+                label,
+                "TextColor3",
+                color or "Text"
+            )
 
             cursor += width + (spacing or 0)
         end
@@ -4053,7 +4933,9 @@ function Library:Watermark(params)
         end
 
         for _, rawField in ipairs(self.Fields) do
-            local field = string.lower(tostring(rawField))
+            local field = string.lower(
+                tostring(rawField)
+            )
 
             if field == "name" then
                 Divider()
@@ -4084,12 +4966,18 @@ function Library:Watermark(params)
             elseif field == "time" then
                 Divider()
 
-                Add(os.date("%H:%M:%S"), "Text")
+                Add(
+                    os.date("%H:%M:%S"),
+                    "Text"
+                )
 
             elseif field == "date" then
                 Divider()
 
-                Add(os.date("%d/%m/%Y"), "Text")
+                Add(
+                    os.date("%d/%m/%Y"),
+                    "Text"
+                )
 
             elseif field == "user" or field == "username" then
                 Divider()
@@ -4099,7 +4987,10 @@ function Library:Watermark(params)
             elseif field == "version" then
                 Divider()
 
-                Add("v" .. Library.Version, "Accent")
+                Add(
+                    "v" .. Library.Version,
+                    "Accent"
+                )
             end
         end
 
@@ -4107,7 +4998,10 @@ function Library:Watermark(params)
             self.Parts[i].Visible = false
         end
 
-        self.TargetWidth = max(70, cursor + 9)
+        self.TargetWidth = max(
+            70,
+            cursor + 9
+        )
 
         if self.Width == 0 then
             self.Width = self.TargetWidth
@@ -4121,6 +5015,7 @@ function Library:Watermark(params)
 
     function object:SetVisible(value)
         self.Visible = value == true
+
         self.Root.Visible = self.Visible
 
         Library.Flags.watermark = self.Visible
@@ -4167,12 +5062,15 @@ function Library:Watermark(params)
     Library.Flags.watermark_fields = object.Fields
 
     object:Refresh()
+
     object:SetVisible(object.Visible)
 
     return object
 end
 
---// Animated keybind list
+--==================================================
+-- ANIMATED KEYBIND LIST
+--==================================================
 
 function Library:KeybindList(params)
     params = params or {}
@@ -4187,12 +5085,14 @@ function Library:KeybindList(params)
     )
 
     local headerHeight = OverlaySettings.BindHeaderHeight
+
     local rowHeight = OverlaySettings.BindRowHeight
 
     local baseHeight = headerHeight + 5
 
     local root = OverlayRoot(
         params.Position or O(15, 200),
+
         O(width, baseHeight)
     )
 
@@ -4235,7 +5135,9 @@ function Library:KeybindList(params)
 
     local header = Frame(
         root,
+
         O(2, 2),
+
         U(1, -4, 0, headerHeight)
     )
 
@@ -4245,13 +5147,14 @@ function Library:KeybindList(params)
 
     Draggable(header, root)
 
-    -- Header icon
-
-    for i, length in ipairs({11, 8, 11}) do
+    for index, length in ipairs({11, 8, 11}) do
         local icon = Frame(
             header,
-            O(8, 7 + (i - 1) * 4),
+
+            O(8, 7 + (index - 1) * 4),
+
             O(length, 2),
+
             "Accent"
         )
 
@@ -4260,16 +5163,23 @@ function Library:KeybindList(params)
 
     object.Title = Text(
         header,
+
         object.Name,
+
         O(25, 0),
+
         U(1, -60, 1, 0),
+
         "Text"
     )
 
     local countBackground = Frame(
         header,
+
         U(1, -27, 0, 5),
+
         O(20, 14),
+
         "Section"
     )
 
@@ -4279,10 +5189,15 @@ function Library:KeybindList(params)
 
     object.CountLabel = Text(
         countBackground,
+
         "0",
+
         O(0, -1),
+
         U(1, 0, 1, 2),
+
         "Accent",
+
         Enum.TextXAlignment.Center
     )
 
@@ -4290,8 +5205,11 @@ function Library:KeybindList(params)
 
     object.Divider = Frame(
         root,
+
         O(5, headerHeight + 1),
+
         U(1, -10, 0, 1),
+
         "Border"
     )
 
@@ -4299,11 +5217,14 @@ function Library:KeybindList(params)
 
     local body = Frame(
         root,
+
         O(2, headerHeight + 3),
+
         U(1, -4, 1, -headerHeight - 5)
     )
 
     body.ZIndex = 4
+
     body.ClipsDescendants = true
 
     object.Body = body
@@ -4313,42 +5234,59 @@ function Library:KeybindList(params)
             Name = "BindRow",
 
             BackgroundTransparency = 1,
+
             BorderSizePixel = 0,
 
             GroupTransparency = 1,
 
             Position = O(-12, 0),
+
             Size = U(1, 0, 0, rowHeight)
         }, body)
 
         local indicator = Frame(
             group,
+
             O(6, 5),
+
             O(2, rowHeight - 10),
+
             "Accent"
         )
 
         local name = Text(
             group,
+
             bind.Name,
+
             O(13, 0),
+
             U(1, -95, 1, 0),
+
             "Text"
         )
 
         local mode = Text(
             group,
+
             bind.Mode,
+
             U(1, -90, 0, 0),
+
             O(48, rowHeight),
+
             "Gray",
+
             Enum.TextXAlignment.Right
         )
 
         local keyBackground = Frame(
             group,
+
             U(1, -35, 0, 3),
+
             O(24, rowHeight - 6),
+
             "Header"
         )
 
@@ -4356,10 +5294,15 @@ function Library:KeybindList(params)
 
         local key = Text(
             keyBackground,
+
             KeyName(bind.Key),
+
             O(0, 0),
+
             U(1, 0, 1, 0),
+
             "Accent",
+
             Enum.TextXAlignment.Center
         )
 
@@ -4371,6 +5314,7 @@ function Library:KeybindList(params)
             Indicator = indicator,
 
             Name = name,
+
             Mode = mode,
 
             Key = key,
@@ -4403,8 +5347,8 @@ function Library:KeybindList(params)
 
         row.Key.Text = keyName
         row.Name.Text = bind.Name
-        row.Mode.Text = bind.Mode
 
+        row.Mode.Text = bind.Mode
         row.Mode.Visible = self.ShowMode
 
         row.KeyBackground.Size = O(
@@ -4422,7 +5366,10 @@ function Library:KeybindList(params)
             0
         )
 
-        row.Mode.Size = O(48, rowHeight)
+        row.Mode.Size = O(
+            48,
+            rowHeight
+        )
 
         local nameWidth = self.Width
             - keyWidth
@@ -4442,7 +5389,11 @@ function Library:KeybindList(params)
             modeColor = "Accent"
         end
 
-        Paint(row.Mode, "TextColor3", modeColor)
+        Paint(
+            row.Mode,
+            "TextColor3",
+            modeColor
+        )
     end
 
     function object:Refresh()
@@ -4477,10 +5428,12 @@ function Library:KeybindList(params)
 
         for index, bind in ipairs(active) do
             local row = self.RowMap[bind]
+
             local y = (index - 1) * rowHeight
 
             if not row then
                 row = self:CreateRow(bind)
+
                 row.Y = y
             end
 
@@ -4494,6 +5447,7 @@ function Library:KeybindList(params)
 
         if self.Count ~= count then
             self.Count = count
+
             self.CountLabel.Text = tostring(count)
 
             if Library.Animation.Enabled then
@@ -4505,16 +5459,16 @@ function Library:KeybindList(params)
             end
         end
 
-        self.TargetHeight = baseHeight + count * rowHeight
+        self.TargetHeight = baseHeight
+            + count * rowHeight
 
         self.Divider.Visible = count > 0
 
-        self.Root.Visible = self.Visible
-            and (
-                not self.AutoHide
-                or count > 0
-                or #self.Rows > 0
-            )
+        self.Root.Visible = self.Visible and (
+            not self.AutoHide
+            or count > 0
+            or #self.Rows > 0
+        )
     end
 
     function object:Animate(dt, now)
@@ -4549,7 +5503,11 @@ function Library:KeybindList(params)
                 dt
             )
 
-            local alpha = clamp(row.Alpha, 0, 1)
+            local alpha = clamp(
+                row.Alpha,
+                0,
+                1
+            )
 
             row.Root.GroupTransparency = 1 - alpha
 
@@ -4560,7 +5518,9 @@ function Library:KeybindList(params)
 
             if Library.Animation.Enabled then
                 row.Indicator.BackgroundTransparency =
-                    0.08 + (math.sin(now * 3 + index * 0.45) + 1) * 0.10
+                    0.08
+                    + (math.sin(now * 3 + index * 0.45) + 1)
+                    * 0.10
             else
                 row.Indicator.BackgroundTransparency = 0
             end
@@ -4574,7 +5534,10 @@ function Library:KeybindList(params)
             end
         end
 
-        if self.AutoHide and self.Count == 0 and #self.Rows == 0 then
+        if self.AutoHide
+            and self.Count == 0
+            and #self.Rows == 0 then
+
             self.Root.Visible = false
         end
     end
@@ -4589,11 +5552,13 @@ function Library:KeybindList(params)
 
     function object:SetAutoHide(value)
         self.AutoHide = value == true
+
         self:Refresh()
     end
 
     function object:SetShowMode(value)
         self.ShowMode = value == true
+
         self:Refresh()
     end
 
@@ -4637,7 +5602,9 @@ function Library:KeybindList(params)
     return object
 end
 
---// Notifications
+--==================================================
+-- NOTIFICATIONS
+--==================================================
 
 function Library:Notification(message, duration, color)
     EnsureScreen()
@@ -4646,7 +5613,9 @@ function Library:Notification(message, duration, color)
         local params = message
 
         message = params.Text or params.Message or params.Name
+
         duration = params.Duration or params.Time
+
         color = params.Color
     end
 
@@ -4665,8 +5634,11 @@ function Library:Notification(message, duration, color)
 
     local root = Frame(
         Screen,
+
         U(1, 10, 0, 15),
+
         O(width, 25),
+
         "Main"
     )
 
@@ -4677,7 +5649,9 @@ function Library:Notification(message, duration, color)
 
     local inner = Frame(
         root,
+
         O(1, 1),
+
         U(1, -2, 1, -2)
     )
 
@@ -4685,16 +5659,23 @@ function Library:Notification(message, duration, color)
 
     local line = Frame(
         root,
+
         O(0, 0),
+
         U(1, 0, 0, 2),
+
         color or "Accent"
     )
 
     Text(
         root,
+
         message,
+
         O(10, 2),
+
         U(1, -20, 1, -2),
+
         "Text"
     )
 
@@ -4706,6 +5687,7 @@ function Library:Notification(message, duration, color)
         Width = width,
 
         Start = os.clock(),
+
         Duration = duration,
 
         X = 10,
@@ -4718,14 +5700,19 @@ function Library:Notification(message, duration, color)
         self.Closing = true
     end
 
-    table.insert(Library.Notifications, object)
+    table.insert(
+        Library.Notifications,
+        object
+    )
 
     return object
 end
 
 Library.Notify = Library.Notification
 
---// Config system
+--==================================================
+-- CONFIG SYSTEM
+--==================================================
 
 local function Encode(value)
     local kind = typeof(value)
@@ -4733,12 +5720,14 @@ local function Encode(value)
     if kind == "Color3" then
         return {
             __type = "Color3",
+
             Value = value:ToHex()
         }
 
     elseif kind == "EnumItem" then
         return {
             __type = "KeyCode",
+
             Value = value.Name
         }
 
@@ -4809,13 +5798,18 @@ function Library:GetConfig()
 
         MenuKey = Encode(Library.MenuKey),
 
-        Accent = Encode(Theme.Accent)
+        Accent = Encode(Theme.Accent),
+
+        Neon = Encode(NeonSettings),
+        Overlays = Encode(OverlaySettings)
     }
 
     for object in pairs(Library.Binds) do
         if object.Flag and not object.Removed then
             data.Binds[object.Flag] = {
-                Key = object.Key and object.Key.Name or "",
+                Key = object.Key
+                    and object.Key.Name
+                    or "",
 
                 Mode = object.Mode,
 
@@ -4826,7 +5820,10 @@ function Library:GetConfig()
 
     for index, window in ipairs(Library.Windows) do
         data.Windows[index] = {
-            Position = Encode(window.Root.Position),
+            Position = Encode(
+                window.Root.Position
+            ),
+
             Scale = window.CustomScale
         }
     end
@@ -4872,6 +5869,92 @@ function Library:LoadConfig(json, silent)
                 or Enum.KeyCode.Insert
         end
 
+        if data.Neon then
+            local neon = data.Neon
+
+            if neon.Enabled ~= nil then
+                Library:SetNeon(neon.Enabled)
+            end
+
+            if neon.Size then
+                Library:SetNeonSize(neon.Size)
+            end
+
+            if neon.Intensity then
+                Library:SetNeonIntensity(neon.Intensity)
+            end
+
+            if neon.Pulse ~= nil then
+                Library:SetNeonPulse(neon.Pulse)
+            end
+
+            if neon.PulseSpeed then
+                Library:SetNeonPulseSpeed(neon.PulseSpeed)
+            end
+
+            if neon.PulseStrength then
+                Library:SetNeonPulseStrength(neon.PulseStrength)
+            end
+
+            if neon.AccentLine ~= nil then
+                Library:SetWindowAccent(neon.AccentLine)
+            end
+
+            if neon.AccentHeight then
+                Library:SetWindowAccentHeight(neon.AccentHeight)
+            end
+
+            if neon.AnimatedAccent ~= nil then
+                Library:SetWindowAccentAnimation(
+                    neon.AnimatedAccent
+                )
+            end
+
+            if neon.AccentGlow ~= nil then
+                Library:SetWindowAccentGlow(neon.AccentGlow)
+            end
+        end
+
+        if data.Overlays then
+            local overlay = data.Overlays
+
+            if overlay.AnimatedAccent ~= nil then
+                Library:SetAccentAnimation(
+                    overlay.AnimatedAccent
+                )
+            end
+
+            if overlay.AccentSpeed then
+                Library:SetAccentSpeed(
+                    overlay.AccentSpeed
+                )
+            end
+
+            if overlay.AccentBrightness then
+                Library:SetAccentBrightness(
+                    overlay.AccentBrightness
+                )
+            end
+
+            if overlay.Glow ~= nil then
+                Library:SetOverlayGlow(overlay.Glow)
+            end
+
+            if overlay.GlowTransparency then
+                Library:SetGlowTransparency(
+                    overlay.GlowTransparency
+                )
+            end
+
+            if overlay.BindAnimationSpeed then
+                OverlaySettings.BindAnimationSpeed = clamp(
+                    overlay.BindAnimationSpeed,
+                    1,
+                    60
+                )
+            end
+        end
+
         for flag, value in pairs(data.Flags or {}) do
             Library:SetFlag(
                 flag,
@@ -4887,12 +5970,17 @@ function Library:LoadConfig(json, silent)
 
             if bind then
                 object:SetKey(bind.Key, silent)
+
                 object:SetMode(bind.Mode, silent)
 
-                if bind.Mode ~= "Hold" then
-                    object:SetActive(bind.Active, silent)
-                else
+                if bind.Mode == "Hold" then
                     object:SetActive(false, silent)
+
+                elseif bind.Mode == "Always" then
+                    object:SetActive(true, silent)
+
+                else
+                    object:SetActive(bind.Active, silent)
                 end
             end
         end
@@ -4902,7 +5990,9 @@ function Library:LoadConfig(json, silent)
 
             if window then
                 if values.Position then
-                    window.Root.Position = Decode(values.Position)
+                    window.Root.Position = Decode(
+                        values.Position
+                    )
                 end
 
                 if values.Scale then
@@ -4911,16 +6001,42 @@ function Library:LoadConfig(json, silent)
             end
         end
 
-        if Library.WatermarkObject and data.WatermarkPosition then
-            Library.WatermarkObject:SetPosition(
-                Decode(data.WatermarkPosition)
-            )
+        local watermark = Library.WatermarkObject
+
+        if watermark then
+            if data.WatermarkPosition then
+                watermark:SetPosition(
+                    Decode(data.WatermarkPosition)
+                )
+            end
+
+            if Library.Flags.watermark ~= nil then
+                watermark:SetVisible(
+                    Library.Flags.watermark
+                )
+            end
+
+            if Library.Flags.watermark_fields then
+                watermark:SetFields(
+                    Library.Flags.watermark_fields
+                )
+            end
         end
 
-        if Library.BindListObject and data.BindPosition then
-            Library.BindListObject:SetPosition(
-                Decode(data.BindPosition)
-            )
+        local bindList = Library.BindListObject
+
+        if bindList then
+            if data.BindPosition then
+                bindList:SetPosition(
+                    Decode(data.BindPosition)
+                )
+            end
+
+            if Library.Flags.show_binds ~= nil then
+                bindList:SetVisible(
+                    Library.Flags.show_binds
+                )
+            end
         end
 
         Library:RefreshLayout()
@@ -4929,7 +6045,10 @@ function Library:LoadConfig(json, silent)
     end)
 
     if not success then
-        warn("[ayanami.ray] Config error: " .. tostring(result))
+        warn(
+            "[ayanami.ray] Config error: "
+            .. tostring(result)
+        )
 
         return false, result
     end
@@ -4946,7 +6065,9 @@ function Library:SaveConfig(name)
 end
 
 function Library:LoadSavedConfig(name, silent)
-    local config = Library.Configs[tostring(name or "default")]
+    local config = Library.Configs[
+        tostring(name or "default")
+    ]
 
     if not config then
         return false, "Config not found"
@@ -4971,7 +6092,9 @@ function Library:GetConfigs()
     return result
 end
 
---// Global input
+--==================================================
+-- GLOBAL INPUT
+--==================================================
 
 Library:Connect(UIS.InputBegan, function(input, processed)
     if Library.Destroyed then
@@ -5021,6 +6144,7 @@ Library:Connect(UIS.InputBegan, function(input, processed)
 
     if key == Enum.KeyCode.Escape and Popup then
         ClosePopup()
+
         return
     end
 
@@ -5030,6 +6154,7 @@ Library:Connect(UIS.InputBegan, function(input, processed)
 
     if key == Library.MenuKey then
         Library:ToggleUI()
+
         return
     end
 
@@ -5042,7 +6167,9 @@ Library:Connect(UIS.InputBegan, function(input, processed)
                 bind:SetActive(true)
 
             elseif bind.Mode == "Toggle" then
-                bind:SetActive(not bind:GetActive())
+                bind:SetActive(
+                    not bind:GetActive()
+                )
 
             elseif bind.Mode == "Always" then
                 bind:SetActive(true)
@@ -5058,6 +6185,7 @@ Library:Connect(UIS.InputChanged, function(input)
 
     if not Dragging.Owner.Parent then
         Dragging = nil
+
         return
     end
 
@@ -5076,7 +6204,8 @@ Library:Connect(UIS.InputEnded, function(input)
         if input == Dragging.Input
             or (
                 not Dragging.Touch
-                and input.UserInputType == Enum.UserInputType.MouseButton1
+                and input.UserInputType
+                    == Enum.UserInputType.MouseButton1
             ) then
 
             Dragging = nil
@@ -5107,7 +6236,9 @@ Library:Connect(UIS.WindowFocusReleased, function()
     end
 end)
 
---// Main animation loop
+--==================================================
+-- MAIN ANIMATION LOOP
+--==================================================
 
 local frames = 0
 local elapsed = 0
@@ -5123,14 +6254,33 @@ Library:Connect(RunService.RenderStepped, function(dt)
     local now = os.clock()
 
     frames += 1
+
     elapsed += dt
     bindElapsed += dt
+
+    -- Window neon
+
+    for root, neon in pairs(NeonObjects) do
+        if root.Parent then
+            neon:Update(now)
+        else
+            NeonObjects[root] = nil
+        end
+    end
 
     -- Animated accent
 
     for line, object in pairs(AnimatedLines) do
         if line.Parent then
-            local enabled = OverlaySettings.AnimatedAccent
+            local animationEnabled
+
+            if object.IsWindowAccent then
+                animationEnabled = NeonSettings.AnimatedAccent
+            else
+                animationEnabled = OverlaySettings.AnimatedAccent
+            end
+
+            local enabled = animationEnabled
                 and Library.Animation.Enabled
                 and not object.Disabled
 
@@ -5148,9 +6298,17 @@ Library:Connect(RunService.RenderStepped, function(dt)
                 )
             end
 
-            object.Glow.Visible = OverlaySettings.Glow
+            local glowEnabled
 
-            if OverlaySettings.Glow then
+            if object.IsWindowAccent then
+                glowEnabled = NeonSettings.AccentGlow
+            else
+                glowEnabled = OverlaySettings.Glow
+            end
+
+            object.Glow.Visible = glowEnabled
+
+            if glowEnabled then
                 local pulse = enabled
                     and math.sin(now * 2) * 0.035
                     or 0
@@ -5166,19 +6324,24 @@ Library:Connect(RunService.RenderStepped, function(dt)
         end
     end
 
-    -- Animated watermark
+    -- Watermark
 
     local watermark = Library.WatermarkObject
 
     if watermark and watermark.Visible then
         watermark.Width = Mix(
             watermark.Width,
+
             watermark.TargetWidth,
+
             14,
+
             dt
         )
 
-        local width = round(watermark.Width)
+        local width = round(
+            watermark.Width
+        )
 
         if watermark.Root.Size.X.Offset ~= width then
             watermark.Root.Size = O(
@@ -5188,7 +6351,7 @@ Library:Connect(RunService.RenderStepped, function(dt)
         end
     end
 
-    -- Keybind updates
+    -- Keybind list
 
     local updateBinds = bindElapsed >= 0.05
 
@@ -5204,9 +6367,14 @@ Library:Connect(RunService.RenderStepped, function(dt)
         end
 
         if bindList.Visible then
-            bindList:Animate(dt, now)
+            bindList:Animate(
+                dt,
+                now
+            )
         end
     end
+
+    -- Decorated binds
 
     for bind, decoration in pairs(DecoratedBinds) do
         if bind.Removed then
@@ -5228,6 +6396,7 @@ Library:Connect(RunService.RenderStepped, function(dt)
             if listening and Library.Animation.Enabled then
                 decoration.Stroke.Transparency =
                     (math.sin(now * 7) + 1) * 0.3
+
             elseif decoration.Stroke.Transparency ~= 0 then
                 decoration.Stroke.Transparency = 0
             end
@@ -5255,7 +6424,8 @@ Library:Connect(RunService.RenderStepped, function(dt)
             and 15
             or -notification.Width - 15
 
-        local targetY = 15 + (index - 1) * 32
+        local targetY = 15
+            + (index - 1) * 32
 
         notification.X = Mix(
             notification.X,
@@ -5274,6 +6444,7 @@ Library:Connect(RunService.RenderStepped, function(dt)
         notification.Root.Position = U(
             1,
             round(notification.X),
+
             0,
             round(notification.Y)
         )
@@ -5288,22 +6459,33 @@ Library:Connect(RunService.RenderStepped, function(dt)
         if notification.Closing and notification.X >= 10 then
             notification.Root:Destroy()
 
-            table.remove(Library.Notifications, index)
+            table.remove(
+                Library.Notifications,
+                index
+            )
         end
     end
 
-    -- Slower updates
+    -- FPS, Ping, viewport
 
     if elapsed >= 0.5 then
-        local fps = round(frames / elapsed)
+        local fps = round(
+            frames / elapsed
+        )
+
         local ping = 0
 
         pcall(function()
-            ping = round(Player:GetNetworkPing() * 1000)
+            ping = round(
+                Player:GetNetworkPing() * 1000
+            )
         end)
 
         if watermark and watermark.Visible then
-            watermark:Refresh(fps, ping)
+            watermark:Refresh(
+                fps,
+                ping
+            )
         end
 
         local viewport = Viewport()
@@ -5316,12 +6498,14 @@ Library:Connect(RunService.RenderStepped, function(dt)
             end
         end
 
-        elapsed = 0
         frames = 0
+        elapsed = 0
     end
 end)
 
---// Cleanup
+--==================================================
+-- CLEANUP
+--==================================================
 
 function Library:Exit(fromDestroying)
     if Library.Destroyed then
@@ -5362,10 +6546,12 @@ function Library:Exit(fromDestroying)
     Library.BindListObject = nil
 
     table.clear(AnimatedLines)
+    table.clear(NeonObjects)
     table.clear(DecoratedBinds)
 
     table.clear(ThemeObjects)
     table.clear(Gradients)
+    table.clear(FieldGradients)
 
     table.clear(Pixel.Renderers)
 
@@ -5384,6 +6570,7 @@ function Library:Exit(fromDestroying)
     table.clear(Library.Sections)
 
     table.clear(Library.Notifications)
+
     table.clear(Library.Connections)
     table.clear(Library.UnloadCallbacks)
 
