@@ -2213,7 +2213,7 @@ Reflow = function()
 
                 local h = math.max(24, cursors[1], cursors[2])
                 sub.Page.Size = Offset(481, h)
-                sub.Page.Content.Size = Offset(477, h)
+                sub.Content.Size = Offset(477, h)
                 wanted = math.max(wanted, h)
             end
             page.ContentHeight = wanted
