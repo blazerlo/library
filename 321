@@ -2177,7 +2177,26 @@ function Library:Toggle(params)
     local flag = params.Flag or params.flag
     local name = params.Name or params.name or flag or "Toggle"
     local hasBind = params.Bind ~= false
-    local hasColor = (params.Color ~= nil) or (params.Colorpicker ~= nil)
+    local colorList = {}
+    if type(params.Colors) == "table" then
+        for _, info in ipairs(params.Colors) do
+            if type(info) == "table" then
+                colorList[#colorList + 1] = info
+            else
+                colorList[#colorList + 1] = {
+                    Flag = (flag and flag .. "_color") or name .. "_color",
+                    Default = info,
+                }
+            end
+        end
+    end
+    if params.Color ~= nil or params.Colorpicker ~= nil then
+        colorList[#colorList + 1] = {
+            Flag = params.ColorFlag or (flag and flag .. "_color") or name .. "_color",
+            Default = params.Color or params.Colorpicker,
+        }
+    end
+    local hasColor = #colorList > 0
 
     if not flag and hasBind then
         flag = name
@@ -2213,10 +2232,11 @@ function Library:Toggle(params)
     local reserved = 10
 
     if hasBind then reserved += 43 end
-    if hasColor then reserved += 25 end
+    if hasColor then reserved += 25 * #colorList end
 
-    local label = Text(row, name, 25, 0, self.Width - 25 - reserved, 18, Theme.Text)
-    local click = Button(row, 7, 0, self.Width - reserved - 7, 18)
+    local labelWidth = math.max(10, self.Width - 25 - reserved)
+    local label = Text(row, name, 25, 0, labelWidth, 18, Theme.Text)
+    local click = Button(row, 7, 0, math.max(10, self.Width - reserved - 7), 18)
 
     local function Set(value, silent)
         value = value == true
@@ -2292,12 +2312,14 @@ function Library:Toggle(params)
     end
 
     if hasColor then
-        local colorX = hasBind and self.Width - 73 or self.Width - 30
-        local colorFlag = params.ColorFlag or (flag and flag .. "_color") or name .. "_color"
+        local baseX = hasBind and self.Width - 73 or self.Width - 30
+        for index, info in ipairs(colorList) do
+            local colorX = math.max(4, baseX - (index - 1) * 25)
+            local colorFlag = info.Flag or ((flag and flag .. "_color") or name .. "_color") .. index
+            local default = info.Default or RGB(172, 146, 230)
 
-        local default = params.Color or params.Colorpicker or RGB(172, 146, 230)
-
-        ColorButton(row, colorX, 4, colorFlag, default)
+            ColorButton(row, colorX, 4, colorFlag, default)
+        end
     end
 
     Toggle.Instance = row
