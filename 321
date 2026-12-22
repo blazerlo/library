@@ -970,11 +970,11 @@ function Library:CreateWindow(options)
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Parent = row,
 			})
+			local toggleApi = {}
 			row.MouseButton1Click:Connect(function()
 				toggleApi:SetState(not state)
 			end)
 
-			local toggleApi = {}
 			function toggleApi:SetState(newState, silent)
 				state = newState and true or false
 				fill.Visible = state
