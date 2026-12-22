@@ -884,55 +884,112 @@ function Library:CreateWindow(options)
 		return tabData
 	end
 
-	--// Section (Groupbox) and element builder
-	CreateSection = function(column, title)
-		local box = Create("Frame", {
-			Name = title .. "Group",
-			Size = UDim2.new(1, 0, 0, 40),
-			AutomaticSize = Enum.AutomaticSize.Y,
+	--// Draws the procedural gear icon used by toggle widgets.
+	local function CreateGearIcon(parent)
+		local button = Create("TextButton", {
+			Size = UDim2.new(0, 16, 0, 16),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Parent = parent,
+		})
+		local parts = {}
+		local cx, cy = 8, 8
+		for i = 0, 7 do
+			local angle = math.rad(i * 45)
+			local tooth = Create("Frame", {
+				Size = UDim2.new(0, 4, 0, 5),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0, cx + math.cos(angle) * 5.4, 0, cy + math.sin(angle) * 5.4),
+				Rotation = i * 45,
+				BackgroundColor3 = Theme.TextMuted,
+				BorderSizePixel = 0,
+				Parent = button,
+			})
+			table.insert(parts, tooth)
+		end
+		local ring = Create("Frame", {
+			Size = UDim2.new(0, 10, 0, 10),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
+			BackgroundColor3 = Theme.TextMuted,
+			BorderSizePixel = 0,
+			Parent = button,
+		})
+		Create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
+		table.insert(parts, ring)
+		local hole = Create("Frame", {
+			Size = UDim2.new(0, 4, 0, 4),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
 			BackgroundColor3 = Theme.Groupbox,
 			BorderSizePixel = 0,
-			Parent = column,
+			Parent = button,
 		})
-		AddStroke(box, Theme.InnerBorder, 1)
-		AddAccentLine(box, 0, 5)
-		local titleWrap = Create("Frame", {
-			Size = UDim2.new(0, 0, 0, 16),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Position = UDim2.new(0, 14, 0, -8),
-			BackgroundColor3 = Theme.Background,
-			BorderSizePixel = 0,
-			ZIndex = 6,
-			Parent = box,
-		})
-		local titleLbl = CreateText({
-			Size = UDim2.new(0, 0, 1, 0),
-			AutomaticSize = Enum.AutomaticSize.X,
-			BackgroundTransparency = 1,
-			Text = title,
-			ZIndex = 7,
-			Parent = titleWrap,
-		})
-		Create("UIPadding", {
-			PaddingLeft = UDim.new(0, 5),
-			PaddingRight = UDim.new(0, 5),
-			Parent = titleLbl,
-		})
-		local content = Create("Frame", {
-			Size = UDim2.new(1, -16, 0, 0),
-			Position = UDim2.new(0, 8, 0, 12),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundTransparency = 1,
-			Parent = box,
-		}, {
-			Create("UIListLayout", {
-				Padding = UDim.new(0, 7),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			Create("UIPadding", {
-				PaddingBottom = UDim.new(0, 10),
+		Create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = hole })
+		local function SetColor(color)
+			for _, part in ipairs(parts) do
+				part.BackgroundColor3 = color
+			end
+		end
+		button.MouseEnter:Connect(function() SetColor(Theme.TextActive) end)
+		button.MouseLeave:Connect(function() SetColor(Theme.TextMuted) end)
+		return button
+	end
+
+	--// Section (Groupbox) and element builder
+	CreateSection = function(column, title, contentOverride)
+		local content = contentOverride
+		if not content then
+			local box = Create("Frame", {
+				Name = title .. "Group",
+				Size = UDim2.new(1, 0, 0, 40),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundColor3 = Theme.Groupbox,
+				BorderSizePixel = 0,
+				Parent = column,
 			})
-		})
+			AddStroke(box, Theme.InnerBorder, 1)
+			AddAccentLine(box, 0, 5)
+			local titleWrap = Create("Frame", {
+				Size = UDim2.new(0, 0, 0, 16),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Position = UDim2.new(0, 14, 0, -8),
+				BackgroundColor3 = Theme.Background,
+				BorderSizePixel = 0,
+				ZIndex = 6,
+				Parent = box,
+			})
+			local titleLbl = CreateText({
+				Size = UDim2.new(0, 0, 1, 0),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundTransparency = 1,
+				Text = title,
+				ZIndex = 7,
+				Parent = titleWrap,
+			})
+			Create("UIPadding", {
+				PaddingLeft = UDim.new(0, 5),
+				PaddingRight = UDim.new(0, 5),
+				Parent = titleLbl,
+			})
+			content = Create("Frame", {
+				Size = UDim2.new(1, -16, 0, 0),
+				Position = UDim2.new(0, 8, 0, 12),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Parent = box,
+			}, {
+				Create("UIListLayout", {
+					Padding = UDim.new(0, 7),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+				Create("UIPadding", {
+					PaddingBottom = UDim.new(0, 10),
+				})
+			})
+		end
 
 		local api = {}
 
@@ -1009,6 +1066,136 @@ function Library:CreateWindow(options)
 					bind:SetMode(opts.Mode)
 				end
 				return toggleApi
+			end
+			function toggleApi:Widget(opts)
+				opts = opts or {}
+				local gear = CreateGearIcon(row)
+				gear.Position = UDim2.new(1, -(inlineReserved + 16), 0.5, -8)
+				gear.ZIndex = 3
+				inlineReserved = inlineReserved + 20
+				UpdateInlineLabel()
+
+				local popupOuter = Create("Frame", {
+					Name = "WidgetPopup",
+					Size = UDim2.new(0, 196, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundColor3 = Theme.Background,
+					BorderSizePixel = 0,
+					Visible = false,
+					ZIndex = 68,
+					Parent = PopupLayer,
+				})
+				AddStroke(popupOuter, Theme.InnerBorder, 1)
+				AddAccentLine(popupOuter, 0, 69)
+
+				local popupContent = Create("Frame", {
+					Size = UDim2.new(1, 0, 0, 0),
+					Position = UDim2.new(0, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundTransparency = 1,
+					ZIndex = 69,
+					Parent = popupOuter,
+				}, {
+					Create("UIListLayout", {
+						Padding = UDim.new(0, 7),
+						SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
+					Create("UIPadding", {
+						PaddingTop = UDim.new(0, 10),
+						PaddingBottom = UDim.new(0, 10),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					})
+				})
+				local popupApi = CreateSection(nil, opts.Title or "Options", popupContent)
+
+				local function SyncPosition()
+					local relPos = gear.AbsolutePosition - PopupLayer.AbsolutePosition
+					popupOuter.Position = UDim2.fromOffset(
+						relPos.X + gear.AbsoluteSize.X - 196,
+						relPos.Y + gear.AbsoluteSize.Y + 4
+					)
+				end
+
+				RegisterPopup(popupOuter, gear, function()
+					popupOuter.Visible = false
+				end, SyncPosition)
+
+				gear.MouseButton1Click:Connect(function()
+					local nextState = not popupOuter.Visible
+					if nextState then
+						CloseAllPopups(popupOuter)
+						SyncPosition()
+					end
+					popupOuter.Visible = nextState
+				end)
+
+				local widgetApi = {}
+				function widgetApi:Open()
+					CloseAllPopups(popupOuter)
+					SyncPosition()
+					popupOuter.Visible = true
+				end
+				function widgetApi:Close()
+					popupOuter.Visible = false
+				end
+				function widgetApi:Toggle()
+					if popupOuter.Visible then
+						self:Close()
+					else
+						self:Open()
+					end
+				end
+				function widgetApi:GetPopup()
+					return popupOuter
+				end
+				function widgetApi:AddToggle(a, b, c)
+					local name, default, callback
+					if type(a) == "table" then
+						name = a.Name or a.name or ""
+						default = a.Default
+						if default == nil then default = a.default end
+						callback = a.Callback or a.callback
+					else
+						name, default, callback = a or "", b, c
+					end
+					return popupApi:AddToggle(name, default, callback)
+				end
+				function widgetApi:AddColorpicker(a, b, c)
+					local name, default, callback
+					if type(a) == "table" then
+						name = a.Name or a.name or ""
+						default = a.Default
+						if default == nil then default = a.default end
+						callback = a.Callback or a.callback
+					else
+						name, default, callback = a or "", b, c
+					end
+					return popupApi:AddColorpicker(name, default, callback)
+				end
+				function widgetApi:AddSlider(a, b, c, d, e, f, g)
+					local name, min, max, default, suffix, callback, decimals
+					if type(a) == "table" then
+						name = a.Name or a.name or ""
+						min = a.Min or a.min or 0
+						max = a.Max or a.max or 100
+						default = a.Default
+						if default == nil then default = a.default end
+						suffix = a.Suffix or a.suffix or ""
+						callback = a.Callback or a.callback
+						decimals = a.Decimals or a.decimals or 0
+					else
+						name, min, max, default, suffix, callback, decimals = a, b, c, d, e, f, g
+					end
+					return popupApi:AddSlider(name or "", min, max, default or min or 0, suffix, callback, decimals)
+				end
+				function widgetApi:AddButton(a, b)
+					if type(a) == "table" then
+						return popupApi:AddButton(a.Name or a.name or "", a.Callback or a.callback)
+					end
+					return popupApi:AddButton(a or "", b)
+				end
+				return widgetApi
 			end
 			return toggleApi
 		end
