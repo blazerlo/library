@@ -968,9 +968,14 @@ function Library:CreateWindow(options)
 				Text = text,
 				TextColor3 = state and Theme.TextActive or Theme.TextMuted,
 				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
 				Parent = row,
 			})
 			local toggleApi = {}
+			local inlineReserved = 0
+			local function UpdateInlineLabel()
+				lbl.Size = UDim2.new(1, -(20 + inlineReserved), 1, 0)
+			end
 			row.MouseButton1Click:Connect(function()
 				toggleApi:SetState(not state)
 			end)
@@ -987,13 +992,19 @@ function Library:CreateWindow(options)
 				return state
 			end
 			function toggleApi:Colorpicker(opts)
-				api:AddColorpicker(opts.Name or "", opts.Default, opts.Callback)
+				opts = opts or {}
+				api:AddColorpicker(opts.Name or "", opts.Default, opts.Callback, row, inlineReserved)
+				inlineReserved = inlineReserved + 24
+				UpdateInlineLabel()
 				return toggleApi
 			end
 			function toggleApi:Keybind(opts)
+				opts = opts or {}
 				local bind = api:AddKeybind(opts.Name or "", nil, true, function(active)
 					if opts.Callback then opts.Callback(active) end
-				end)
+				end, nil, row, inlineReserved)
+				inlineReserved = inlineReserved + 52
+				UpdateInlineLabel()
 				if opts.Mode and bind.SetMode then
 					bind:SetMode(opts.Mode)
 				end
@@ -1258,31 +1269,45 @@ function Library:CreateWindow(options)
 		end
 
 		--// 4. Colorpicker with a small filled white circle on the palette
-		function api:AddColorpicker(text, defaultColor, callback)
+		--// Optional attachRow/rightOffset render the swatch inline inside a toggle row.
+		function api:AddColorpicker(text, defaultColor, callback, attachRow, rightOffset)
 			local currentColor = defaultColor or Color3.fromRGB(255, 255, 255)
 			local h, s, v = Color3.toHSV(currentColor)
 
-			local row = Create("Frame", {
-				Size = UDim2.new(1, 0, 0, 18),
-				BackgroundTransparency = 1,
-				Parent = content,
-			})
-			CreateText({
-				Size = UDim2.new(1, -30, 1, 0),
-				BackgroundTransparency = 1,
-				Text = text,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Parent = row,
-			})
-			local pickerBtn = Create("TextButton", {
-				Size = UDim2.new(0, 20, 0, 12),
-				Position = UDim2.new(1, -20, 0.5, -6),
-				BackgroundColor3 = currentColor,
-				BorderSizePixel = 0,
-				Text = "",
-				AutoButtonColor = false,
-				Parent = row,
-			})
+			local pickerBtn
+			if attachRow then
+				pickerBtn = Create("TextButton", {
+					Size = UDim2.new(0, 20, 0, 12),
+					Position = UDim2.new(1, -((rightOffset or 0) + 20), 0.5, -6),
+					BackgroundColor3 = currentColor,
+					BorderSizePixel = 0,
+					Text = "",
+					AutoButtonColor = false,
+					Parent = attachRow,
+				})
+			else
+				local row = Create("Frame", {
+					Size = UDim2.new(1, 0, 0, 18),
+					BackgroundTransparency = 1,
+					Parent = content,
+				})
+				CreateText({
+					Size = UDim2.new(1, -30, 1, 0),
+					BackgroundTransparency = 1,
+					Text = text,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Parent = row,
+				})
+				pickerBtn = Create("TextButton", {
+					Size = UDim2.new(0, 20, 0, 12),
+					Position = UDim2.new(1, -20, 0.5, -6),
+					BackgroundColor3 = currentColor,
+					BorderSizePixel = 0,
+					Text = "",
+					AutoButtonColor = false,
+					Parent = row,
+				})
+			end
 			AddStroke(pickerBtn, Theme.InnerBorder, 1)
 			Create("UIGradient", {
 				Rotation = 90,
@@ -1520,7 +1545,8 @@ function Library:CreateWindow(options)
 		end
 
 		--// 3. Keybind with right-click menu: Hold / Toggle / Always / Clear
-		function api:AddKeybind(text, defaultKey, showInHotkeys, callback, onBindChanged)
+		--// Optional attachRow/rightOffset render the bind inline inside a toggle row.
+		function api:AddKeybind(text, defaultKey, showInHotkeys, callback, onBindChanged, attachRow, rightOffset)
 			local currentKey = defaultKey
 			local mode = "Toggle"
 			local active = false
@@ -1537,28 +1563,42 @@ function Library:CreateWindow(options)
 				end
 			end
 
-			local row = Create("Frame", {
-				Size = UDim2.new(1, 0, 0, 16),
-				BackgroundTransparency = 1,
-				Parent = content,
-			})
-			CreateText({
-				Size = UDim2.new(1, -50, 1, 0),
-				BackgroundTransparency = 1,
-				Text = text,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Parent = row,
-			})
-			local keyBtn = Create("TextButton", {
-				Size = UDim2.new(0, 48, 1, 0),
-				Position = UDim2.new(1, -48, 0, 0),
-				BackgroundTransparency = 1,
-				Text = currentKey and ("[" .. currentKey.Name .. "]") or "[-]",
-				TextColor3 = Theme.TextMuted,
-				TextXAlignment = Enum.TextXAlignment.Right,
-				AutoButtonColor = false,
-				Parent = row,
-			})
+			local keyBtn
+			if attachRow then
+				keyBtn = Create("TextButton", {
+					Size = UDim2.new(0, 48, 1, 0),
+					Position = UDim2.new(1, -((rightOffset or 0) + 48), 0, 0),
+					BackgroundTransparency = 1,
+					Text = currentKey and ("[" .. currentKey.Name .. "]") or "[-]",
+					TextColor3 = Theme.TextMuted,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					AutoButtonColor = false,
+					Parent = attachRow,
+				})
+			else
+				local row = Create("Frame", {
+					Size = UDim2.new(1, 0, 0, 16),
+					BackgroundTransparency = 1,
+					Parent = content,
+				})
+				CreateText({
+					Size = UDim2.new(1, -50, 1, 0),
+					BackgroundTransparency = 1,
+					Text = text,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Parent = row,
+				})
+				keyBtn = Create("TextButton", {
+					Size = UDim2.new(0, 48, 1, 0),
+					Position = UDim2.new(1, -48, 0, 0),
+					BackgroundTransparency = 1,
+					Text = currentKey and ("[" .. currentKey.Name .. "]") or "[-]",
+					TextColor3 = Theme.TextMuted,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					AutoButtonColor = false,
+					Parent = row,
+				})
+			end
 			ApplyPixelBold(keyBtn)
 
 			local menuOuter = Create("Frame", {
