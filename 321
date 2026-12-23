@@ -640,17 +640,31 @@ function Library:CreateWindow(options)
 		Parent = Sidebar,
 	})
 
-	local TabList = Create("Frame", {
+	--// Scrollable sidebar tab list (in case there are more tabs than fit vertically)
+	local TabList = Create("ScrollingFrame", {
+		Name = "TabList",
 		Size = UDim2.new(1, -16, 1, -70),
 		Position = UDim2.new(0, 14, 0, 18),
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ScrollingEnabled = true,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 2,
+		ScrollBarImageColor3 = Theme.InnerBorder,
+		ScrollBarImageTransparency = 0.25,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
 		Parent = Sidebar,
-	}, {
-		Create("UIListLayout", {
-			Padding = UDim.new(0, 8),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		})
 	})
+	local TabListLayout = Create("UIListLayout", {
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = TabList,
+	})
+	TrackConn(TabListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		TabList.CanvasSize = UDim2.new(0, 0, 0, TabListLayout.AbsoluteContentSize.Y + 8)
+	end))
+
 
 	--// User profile
 	local ProfileBox = Create("Frame", {
@@ -757,38 +771,69 @@ function Library:CreateWindow(options)
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Parent = btn,
 		})
-		local page = Create("Frame", {
+		--// Each tab gets its own scrollable page so overflowing elements stay reachable
+		local page = Create("ScrollingFrame", {
 			Name = name .. "Page",
 			Size = UDim2.new(1, -20, 1, -20),
 			Position = UDim2.new(0, 10, 0, 10),
 			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
 			Visible = false,
+			ClipsDescendants = true,
+			ScrollingEnabled = true,
+			ScrollingDirection = Enum.ScrollingDirection.Y,
+			ScrollBarThickness = 4,
+			ScrollBarImageColor3 = Theme.AccentDark,
+			ScrollBarImageTransparency = 0.3,
+			CanvasSize = UDim2.new(0, 0, 0, 0),
 			Parent = PagesContainer,
 		})
 		local leftCol = Create("Frame", {
 			Name = "LeftColumn",
-			Size = UDim2.new(0.5, -6, 1, 0),
+			Size = UDim2.new(0.5, -10, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
 			Position = UDim2.new(0, 0, 0, 0),
 			BackgroundTransparency = 1,
 			Parent = page,
-		}, {
-			Create("UIListLayout", {
-				Padding = UDim.new(0, 10),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			})
+		})
+		local leftLayout = Create("UIListLayout", {
+			Padding = UDim.new(0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = leftCol,
 		})
 		local rightCol = Create("Frame", {
 			Name = "RightColumn",
-			Size = UDim2.new(0.5, -6, 1, 0),
+			Size = UDim2.new(0.5, -10, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
 			Position = UDim2.new(0.5, 6, 0, 0),
 			BackgroundTransparency = 1,
 			Parent = page,
-		}, {
-			Create("UIListLayout", {
-				Padding = UDim.new(0, 10),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			})
 		})
+		local rightLayout = Create("UIListLayout", {
+			Padding = UDim.new(0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = rightCol,
+		})
+		local function UpdateCanvas()
+			local contentHeight = math.max(leftLayout.AbsoluteContentSize.Y, rightLayout.AbsoluteContentSize.Y)
+			page.CanvasSize = UDim2.new(0, 0, 0, contentHeight + 24)
+		end
+		TrackConn(leftLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdateCanvas))
+		TrackConn(rightLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdateCanvas))
+		TrackConn(page:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateCanvas))
+
+		local function ScrollTabButtonIntoView()
+			local listTop = TabList.AbsolutePosition.Y
+			local listBottom = listTop + TabList.AbsoluteSize.Y
+			local btnTop = btn.AbsolutePosition.Y
+			local btnBottom = btnTop + btn.AbsoluteSize.Y
+			if btnTop < listTop then
+				TabList.CanvasPosition = Vector2.new(0, math.max(0, TabList.CanvasPosition.Y - (listTop - btnTop) - 8))
+			elseif btnBottom > listBottom then
+				TabList.CanvasPosition = Vector2.new(0, TabList.CanvasPosition.Y + (btnBottom - listBottom) + 8)
+			end
+		end
+
 		local tabData = {
 			Button = btn,
 			Bar = bar,
@@ -796,6 +841,7 @@ function Library:CreateWindow(options)
 			Page = page,
 			Left = leftCol,
 			Right = rightCol,
+			UpdateCanvas = UpdateCanvas,
 		}
 		local function Select(instant)
 			if ActiveTab == tabData then return end
@@ -844,6 +890,10 @@ function Library:CreateWindow(options)
 				}):Play()
 			end
 			ActiveTab = tabData
+			task.defer(function()
+				UpdateCanvas()
+				ScrollTabButtonIntoView()
+			end)
 		end
 		btn.MouseEnter:Connect(function()
 			if ActiveTab ~= tabData then
@@ -1075,12 +1125,13 @@ function Library:CreateWindow(options)
 				inlineReserved = inlineReserved + 20
 				UpdateInlineLabel()
 
+				local WIDGET_POPUP_MAX_HEIGHT = 260
 				local popupOuter = Create("Frame", {
 					Name = "WidgetPopup",
 					Size = UDim2.new(0, 196, 0, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
 					BackgroundColor3 = Theme.Background,
 					BorderSizePixel = 0,
+					ClipsDescendants = true,
 					Visible = false,
 					ZIndex = 68,
 					Parent = PopupLayer,
@@ -1088,13 +1139,29 @@ function Library:CreateWindow(options)
 				AddStroke(popupOuter, Theme.InnerBorder, 1)
 				AddAccentLine(popupOuter, 0, 69)
 
+				local popupScroll = Create("ScrollingFrame", {
+					Name = "PopupScroll",
+					Size = UDim2.new(1, 0, 1, 0),
+					BackgroundTransparency = 1,
+					BorderSizePixel = 0,
+					ClipsDescendants = true,
+					ScrollingEnabled = true,
+					ScrollingDirection = Enum.ScrollingDirection.Y,
+					ScrollBarThickness = 3,
+					ScrollBarImageColor3 = Theme.InnerBorder,
+					ScrollBarImageTransparency = 0.25,
+					ZIndex = 69,
+					CanvasSize = UDim2.new(0, 0, 0, 0),
+					Parent = popupOuter,
+				})
+
 				local popupContent = Create("Frame", {
 					Size = UDim2.new(1, 0, 0, 0),
 					Position = UDim2.new(0, 0, 0, 0),
 					AutomaticSize = Enum.AutomaticSize.Y,
 					BackgroundTransparency = 1,
 					ZIndex = 69,
-					Parent = popupOuter,
+					Parent = popupScroll,
 				}, {
 					Create("UIListLayout", {
 						Padding = UDim.new(0, 7),
@@ -1109,12 +1176,24 @@ function Library:CreateWindow(options)
 				})
 				local popupApi = CreateSection(nil, opts.Title or "Options", popupContent)
 
+				local popupLayout = popupContent:FindFirstChildOfClass("UIListLayout")
+				local function RefreshPopupSize()
+					local contentHeight = popupLayout.AbsoluteContentSize.Y + 20
+					popupOuter.Size = UDim2.fromOffset(196, math.min(contentHeight, WIDGET_POPUP_MAX_HEIGHT))
+					popupScroll.CanvasSize = UDim2.new(0, 0, 0, contentHeight)
+				end
+				TrackConn(popupLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(RefreshPopupSize))
+
 				local function SyncPosition()
 					local relPos = gear.AbsolutePosition - PopupLayer.AbsolutePosition
-					popupOuter.Position = UDim2.fromOffset(
-						relPos.X + gear.AbsoluteSize.X - 196,
-						relPos.Y + gear.AbsoluteSize.Y + 4
-					)
+					RefreshPopupSize()
+					local h = popupOuter.Size.Y.Offset
+					local x = math.clamp(relPos.X + gear.AbsoluteSize.X - 196, 4, math.max(4, PopupLayer.AbsoluteSize.X - 200))
+					local y = relPos.Y + gear.AbsoluteSize.Y + 4
+					if y + h > PopupLayer.AbsoluteSize.Y - 8 then
+						y = relPos.Y - h - 4
+					end
+					popupOuter.Position = UDim2.fromOffset(x, math.max(4, y))
 				end
 
 				RegisterPopup(popupOuter, gear, function()
@@ -1123,18 +1202,18 @@ function Library:CreateWindow(options)
 
 				gear.MouseButton1Click:Connect(function()
 					local nextState = not popupOuter.Visible
+					popupOuter.Visible = nextState
 					if nextState then
 						CloseAllPopups(popupOuter)
 						SyncPosition()
 					end
-					popupOuter.Visible = nextState
 				end)
 
 				local widgetApi = {}
 				function widgetApi:Open()
+					popupOuter.Visible = true
 					CloseAllPopups(popupOuter)
 					SyncPosition()
-					popupOuter.Visible = true
 				end
 				function widgetApi:Close()
 					popupOuter.Visible = false
@@ -1375,13 +1454,21 @@ function Library:CreateWindow(options)
 				Parent = dropBtn,
 			}, -1)
 
-			local listBox = Create("Frame", {
+			--// Long option lists stay scrollable and flip above the button near screen edges
+			local DROPDOWN_MAX_HEIGHT = 168
+			local listBox = Create("ScrollingFrame", {
 				Size = UDim2.new(0, 100, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundColor3 = Theme.ElementBgDark,
 				BorderSizePixel = 0,
 				Visible = isOpen,
 				ZIndex = 60,
+				ClipsDescendants = true,
+				ScrollingEnabled = true,
+				ScrollingDirection = Enum.ScrollingDirection.Y,
+				ScrollBarThickness = 3,
+				ScrollBarImageColor3 = Theme.InnerBorder,
+				ScrollBarImageTransparency = 0.25,
+				CanvasSize = UDim2.new(0, 0, 0, 0),
 				Parent = PopupLayer,
 			}, {
 				Create("UIListLayout", {
@@ -1397,19 +1484,33 @@ function Library:CreateWindow(options)
 			})
 			AddStroke(listBox, Theme.InnerBorder, 1)
 
+			local listLayout = listBox:FindFirstChildOfClass("UIListLayout")
+			local function RefreshListSize()
+				local contentHeight = listLayout.AbsoluteContentSize.Y + 9
+				listBox.Size = UDim2.fromOffset(listBox.Size.X.Offset, math.min(contentHeight, DROPDOWN_MAX_HEIGHT))
+				listBox.CanvasSize = UDim2.new(0, 0, 0, contentHeight)
+			end
+			TrackConn(listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(RefreshListSize))
+
 			local function SyncPosition()
 				local relPos = dropBtn.AbsolutePosition - PopupLayer.AbsolutePosition
-				listBox.Position = UDim2.fromOffset(relPos.X, relPos.Y + dropBtn.AbsoluteSize.Y + 3)
-				listBox.Size = UDim2.fromOffset(dropBtn.AbsoluteSize.X, 0)
+				RefreshListSize()
+				local h = listBox.Size.Y.Offset
+				local y = relPos.Y + dropBtn.AbsoluteSize.Y + 3
+				if y + h > PopupLayer.AbsoluteSize.Y - 8 then
+					y = relPos.Y - h - 3
+				end
+				listBox.Position = UDim2.fromOffset(relPos.X, math.max(4, y))
+				listBox.Size = UDim2.fromOffset(dropBtn.AbsoluteSize.X, h)
 			end
 
 			local function SetOpen(state)
 				isOpen = state
+				listBox.Visible = isOpen
 				if isOpen then
 					CloseAllPopups(listBox)
 					SyncPosition()
 				end
-				listBox.Visible = isOpen
 				TweenService:Create(arrow, TweenInfo.new(0.15), { Rotation = isOpen and 90 or 0 }):Play()
 			end
 
