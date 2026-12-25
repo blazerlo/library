@@ -788,11 +788,13 @@ function Library:CreateWindow(options)
 			CanvasSize = UDim2.new(0, 0, 0, 0),
 			Parent = PagesContainer,
 		})
+		--// Offset columns by 10px so groupbox titles (positioned at -8) are not clipped by the scroll page
+		local SCROLL_TOP_PADDING = 10
 		local leftCol = Create("Frame", {
 			Name = "LeftColumn",
 			Size = UDim2.new(0.5, -10, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
-			Position = UDim2.new(0, 0, 0, 0),
+			Position = UDim2.new(0, 0, 0, SCROLL_TOP_PADDING),
 			BackgroundTransparency = 1,
 			Parent = page,
 		})
@@ -805,7 +807,7 @@ function Library:CreateWindow(options)
 			Name = "RightColumn",
 			Size = UDim2.new(0.5, -10, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
-			Position = UDim2.new(0.5, 6, 0, 0),
+			Position = UDim2.new(0.5, 6, 0, SCROLL_TOP_PADDING),
 			BackgroundTransparency = 1,
 			Parent = page,
 		})
@@ -816,7 +818,7 @@ function Library:CreateWindow(options)
 		})
 		local function UpdateCanvas()
 			local contentHeight = math.max(leftLayout.AbsoluteContentSize.Y, rightLayout.AbsoluteContentSize.Y)
-			page.CanvasSize = UDim2.new(0, 0, 0, contentHeight + 24)
+			page.CanvasSize = UDim2.new(0, 0, 0, contentHeight + SCROLL_TOP_PADDING + 24)
 		end
 		TrackConn(leftLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdateCanvas))
 		TrackConn(rightLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdateCanvas))
