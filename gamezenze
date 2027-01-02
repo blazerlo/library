@@ -257,7 +257,7 @@ local menu = {
 	on_opening = signal.new(),
 	on_tab_switch = signal.new(),
 	on_load = signal.new(),
-	toggle = "INSERT",
+	toggle = "RIGHTSHIFT",
 	busy = false,
 	is_open = true,
 	flags = {
@@ -285,6 +285,293 @@ local tween = utility.tween
 local length = utility.length
 local lerp = utility.lerp
 local tween_info = newtweeninfo(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+
+do
+    local hudGui = Instance.new('ScreenGui')
+    hudGui.Name = 'GamezenzeHUD'
+    hudGui.ResetOnSpawn = false
+    hudGui.IgnoreGuiInset = true
+    hudGui.DisplayOrder = 1000
+    hudGui.Parent = cg
+
+    local watermark = Instance.new('TextLabel')
+    watermark.Name = 'Watermark'
+    watermark.AnchorPoint = Vector2.new(1, 0)
+    watermark.Position = UDim2.new(1, -14, 0, 14)
+    watermark.Size = UDim2.fromOffset(0, 19)
+    watermark.AutomaticSize = Enum.AutomaticSize.X
+    watermark.BackgroundColor3 = Color3.fromRGB(25, 19, 21)
+    watermark.BackgroundTransparency = 1
+    watermark.ZIndex = 2
+    watermark.BorderSizePixel = 0
+    watermark.Font = Enum.Font.SourceSansSemibold
+    watermark.TextSize = 16
+    watermark.TextColor3 = Color3.fromRGB(225, 222, 222)
+    watermark.TextStrokeTransparency = 0.65
+    watermark.RichText = true
+    watermark.Parent = hudGui
+
+    local watermarkBack = Instance.new('Frame')
+    watermarkBack.Name = 'WatermarkBackground'
+    watermarkBack.AnchorPoint = Vector2.new(1, 0)
+    watermarkBack.Position = watermark.Position
+    watermarkBack.Size = UDim2.fromOffset(0, 19)
+    watermarkBack.BackgroundColor3 = Color3.fromRGB(46, 37, 39)
+    watermarkBack.BackgroundTransparency = 0.52
+    watermarkBack.BorderSizePixel = 0
+    watermarkBack.ZIndex = 1
+    watermarkBack.Parent = hudGui
+    local watermarkGradient = Instance.new('UIGradient')
+    watermarkGradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.18, 0.2),
+        NumberSequenceKeypoint.new(0.82, 0.2),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    watermarkGradient.Parent = watermarkBack
+    watermark:GetPropertyChangedSignal('AbsoluteSize'):Connect(function()
+        watermarkBack.Size = UDim2.fromOffset(watermark.AbsoluteSize.X, 19)
+    end)
+
+    local keyList = Instance.new('Frame')
+    keyList.Name = 'KeybindList'
+    keyList.Position = UDim2.fromOffset(84, 150)
+    keyList.Size = UDim2.fromOffset(230, 0)
+    keyList.AutomaticSize = Enum.AutomaticSize.Y
+    keyList.BackgroundColor3 = Color3.fromRGB(46, 37, 39)
+    keyList.BackgroundTransparency = 0.52
+    keyList.BorderSizePixel = 0
+    keyList.Parent = hudGui
+    local keyGradient = Instance.new('UIGradient')
+    keyGradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.12, 0.2),
+        NumberSequenceKeypoint.new(0.75, 0.35),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    keyGradient.Parent = keyList
+
+    local layout = Instance.new('UIListLayout')
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = keyList
+
+    local keybindRows = {}
+    local cursor = Instance.new('Frame')
+    cursor.Name = 'MenuCursor'
+    cursor.AnchorPoint = Vector2.new(0.5, 0.5)
+    cursor.Size = UDim2.fromOffset(15, 15)
+    cursor.BackgroundTransparency = 1
+    cursor.Visible = false
+    cursor.ZIndex = 100
+    cursor.Parent = hudGui
+
+    local function cursorLine(size, position, color, zIndex)
+        local line = Instance.new('Frame')
+        line.AnchorPoint = Vector2.new(0.5, 0.5)
+        line.Size = size
+        line.Position = position
+        line.BackgroundColor3 = color
+        line.BorderSizePixel = 0
+        line.ZIndex = zIndex
+        line.Parent = cursor
+    end
+    local center = UDim2.fromScale(0.5, 0.5)
+    cursorLine(UDim2.fromOffset(15, 3), center, Color3.fromRGB(20, 15, 18), 101)
+    cursorLine(UDim2.fromOffset(3, 15), center, Color3.fromRGB(20, 15, 18), 101)
+    cursorLine(UDim2.fromOffset(13, 1), center, Color3.fromRGB(245, 220, 225), 102)
+    cursorLine(UDim2.fromOffset(1, 13), center, Color3.fromRGB(245, 220, 225), 102)
+
+    watermark.Active = false
+    keyList.Active = false
+    local emptyLabel = Instance.new('TextLabel')
+    emptyLabel.Name = 'EmptyKeybindList'
+    emptyLabel.Size = UDim2.new(1, 0, 0, 19)
+    emptyLabel.LayoutOrder = 0
+    emptyLabel.BackgroundTransparency = 1
+    emptyLabel.Font = Enum.Font.SourceSansSemibold
+    emptyLabel.TextSize = 16
+    emptyLabel.TextColor3 = Color3.fromRGB(190, 170, 175)
+    emptyLabel.TextStrokeTransparency = 0.65
+    emptyLabel.TextXAlignment = Enum.TextXAlignment.Left
+    emptyLabel.Text = '  keybinds'
+    emptyLabel.Visible = false
+    emptyLabel.Active = false
+    emptyLabel.Parent = keyList
+
+    local hudConnections = {}
+    local dragging
+    local cursorOwnsMouse = false
+    local previousMouseIcon
+    local function connectHud(signal, callback)
+        local connection = signal:Connect(callback)
+        hudConnections[#hudConnections + 1] = connection
+        return connection
+    end
+    local function restoreMouseIcon()
+        cursor.Visible = false
+        if cursorOwnsMouse then
+            local restore = menu.hud and menu.hud.restoreMouseIcon
+            if restore == nil then restore = previousMouseIcon end
+            uis.MouseIconEnabled = restore
+            cursorOwnsMouse = false
+            previousMouseIcon = nil
+        end
+    end
+    local function inside(object, point)
+        local position, size = object.AbsolutePosition, object.AbsoluteSize
+        return size.X > 0 and size.Y > 0 and point.X >= position.X and point.Y >= position.Y
+            and point.X <= position.X + size.X and point.Y <= position.Y + size.Y
+    end
+    local function endDrag()
+        if dragging then
+            dragging = nil
+            if not menu.busy then utility.is_dragging_blocked = false end
+        end
+    end
+    local function beginDrag(object, input)
+        if dragging or not menu.is_open or menu.busy or uis:GetFocusedTextBox()
+            or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        dragging = {
+            object = object,
+            mouse = uis:GetMouseLocation(),
+            position = object.Position,
+            absolute = object.AbsolutePosition,
+        }
+        utility.is_dragging_blocked = true
+    end
+    local function updateDrag()
+        if not dragging then return end
+        if not menu.is_open or menu.busy then endDrag(); return end
+        local current = uis:GetMouseLocation()
+        local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+        if not viewport then return end
+        local object = dragging.object
+        local targetX = math.clamp(dragging.absolute.X + current.X - dragging.mouse.X, 0, math.max(0, viewport.X - object.AbsoluteSize.X))
+        local targetY = math.clamp(dragging.absolute.Y + current.Y - dragging.mouse.Y, 0, math.max(0, viewport.Y - object.AbsoluteSize.Y))
+        local original = dragging.position
+        object.Position = UDim2.new(original.X.Scale, original.X.Offset + targetX - dragging.absolute.X,
+            original.Y.Scale, original.Y.Offset + targetY - dragging.absolute.Y)
+        if object == watermark then watermarkBack.Position = object.Position end
+    end
+    local function attachDrag(object, target)
+        connectHud(object.InputBegan, function(input) beginDrag(target, input) end)
+        connectHud(object.InputEnded, function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then endDrag() end
+        end)
+    end
+    attachDrag(watermark, watermark)
+    attachDrag(keyList, keyList)
+    attachDrag(emptyLabel, keyList)
+    connectHud(uis.InputBegan, function(input)
+        local point = uis:GetMouseLocation()
+        local object = inside(watermark, point) and watermark or (inside(keyList, point) and keyList or nil)
+        if object then beginDrag(object, input) end
+    end)
+    connectHud(uis.InputChanged, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement then updateDrag() end
+    end)
+    connectHud(uis.InputEnded, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then endDrag() end
+    end)
+    connectHud(watermark:GetPropertyChangedSignal('Position'), function()
+        watermarkBack.Position = watermark.Position
+    end)
+    connectHud(uis.WindowFocusReleased, endDrag)
+    connectHud(hudGui.Destroying, function()
+        endDrag()
+        restoreMouseIcon()
+        for _, connection in ipairs(hudConnections) do connection:Disconnect() end
+    end)
+
+    local function updateCursor()
+        updateDrag()
+        watermark.Active = menu.is_open
+        keyList.Active = menu.is_open
+        emptyLabel.Active = menu.is_open
+        for _, entry in ipairs(keybindRows) do entry.row.Active = menu.is_open end
+        if menu.is_open and uis.MouseEnabled then
+            if not cursorOwnsMouse then
+                previousMouseIcon = uis.MouseIconEnabled
+                cursorOwnsMouse = true
+            end
+            local point = uis:GetMouseLocation()
+            cursor.Position = UDim2.fromOffset(point.X, point.Y)
+            cursor.Visible = true
+            if uis.MouseIconEnabled then uis.MouseIconEnabled = false end
+        else
+            endDrag()
+            if cursorOwnsMouse then restoreMouseIcon() end
+        end
+    end
+
+    local methods = { [1] = 'Always on', [2] = 'Hold', [3] = 'Toggle' }
+    local function escapeText(value)
+        return (tostring(value):gsub('&', '&amp;'):gsub('<', '&lt;'):gsub('>', '&gt;'))
+    end
+
+    function menu:registerHudKeybind(element, flag, name)
+        local row = Instance.new('TextLabel')
+        row.Name = 'Keybind'
+        row.LayoutOrder = #keybindRows + 1
+        row.Size = UDim2.new(1, 0, 0, 19)
+        row.BackgroundColor3 = Color3.fromRGB(25, 19, 21)
+        row.BackgroundTransparency = 1
+        row.BorderSizePixel = 0
+        row.Font = Enum.Font.SourceSansSemibold
+        row.TextSize = 16
+        row.TextXAlignment = Enum.TextXAlignment.Left
+        row.TextColor3 = Color3.fromRGB(224, 222, 222)
+        row.TextStrokeTransparency = 0.65
+        row.RichText = true
+        row.Visible = false
+        row.Parent = keyList
+        attachDrag(row, keyList)
+        keybindRows[#keybindRows + 1] = { element = element, flag = flag, name = name, row = row }
+    end
+
+    menu.hud = { gui = hudGui, watermark = watermark, keybindList = keyList, cursor = cursor, customCursor = true }
+    local elapsed, frames, fps = 0, 0, 0
+    local connection
+    connection = rs.RenderStepped:Connect(function(dt)
+        if not hudGui.Parent then
+            connection:Disconnect()
+            return
+        end
+        updateCursor()
+        elapsed += dt
+        frames += 1
+        if elapsed < 0.5 then return end
+        fps = math.floor(frames / elapsed + 0.5)
+        elapsed, frames = 0, 0
+        local ping = 0
+        pcall(function() ping = math.floor(lplr:GetNetworkPing() * 1000 + 0.5) end)
+        watermark.Text = ('  <font color="#cf9da8">Persistance</font>  %d fps  %d ms  %s  '):format(fps, ping, os.date('%Y/%m/%d'))
+        local hasBoundKeys = false
+        for index = #keybindRows, 1, -1 do
+            local entry = keybindRows[index]
+            if not entry.element.frame.Parent then
+                entry.row:Destroy()
+                table.remove(keybindRows, index)
+            else
+                local state = menu.flags[entry.flag]
+                local key = type(state) == 'table' and state.key or nil
+                entry.row.Visible = key ~= nil and key ~= ''
+                if entry.row.Visible then
+                    hasBoundKeys = true
+                    local keyName = typeof(key) == 'EnumItem' and key.Name or tostring(key)
+                    local method = methods[state.method] or '?'
+                    local name = tostring(entry.name):gsub(' [Kk]ey$', '')
+                    local color = state.active and '#cf9da8' or '#a47e86'
+                    entry.row.Text = ('  <font color="%s">[%s : %s]</font> %s'):format(color, escapeText(keyName), escapeText(method), escapeText(name))
+                    entry.row.TextTransparency = state.active and 0 or 0.25
+                end
+            end
+        end
+        emptyLabel.Visible = menu.is_open and not hasBoundKeys
+    end)
+    hudConnections[#hudConnections + 1] = connection
+end
+
 
 do 
 local window = {}
@@ -2609,12 +2896,13 @@ end)
                     ValueLabel.Text = (_info.prefix or "")..value..(_info.suffix or "")
                     
                     tween(Fill, newtweeninfo(do_tween and menu["animation_speed"] or 0, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Size = udim2new((value - _info.min)/(_info.max-_info.min), 0, 1, 0)})
-                    tween(ValueLabel, newtweeninfo(do_tween and menu["animation_speed"] or 0, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Size = udim2new(0, ts:GetTextSize(tostring(value), 13, Enum.Font.SourceSansBold, vector2new(9999,9999)).X, 0, 13), Position = udim2new(1, -ts:GetTextSize(tostring(value), 13, Enum.Font.SourceSansBold, vector2new(9999,9999)).X/2, 0, -2)})
                     if _info.min == value and _info.min_text then
                         ValueLabel.Text = _info.min_text
                     elseif _info.max == value and _info.max_text then
                         ValueLabel.Text = _info.max_text
                     end
+                    local textWidth = ts:GetTextSize(ValueLabel.Text, 13, Enum.Font.SourceSansBold, vector2new(9999,9999)).X
+                    tween(ValueLabel, newtweeninfo(do_tween and menu["animation_speed"] or 0, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Size = udim2new(0, textWidth, 0, 13), Position = udim2new(1, -textWidth/2, 0, -2)})
                     flags[_info.flag] = value
                     if _info.changers then
                         Down.Visible = value > _info.min
@@ -2956,6 +3244,7 @@ end)
 				local counter = 0
 
 				new_element.flag = _info.flag
+				menu:registerHudKeybind(new_element, _info.flag, info.name)
 
 				flags[_info.flag] = {
 					method = 1,
@@ -3779,15 +4068,14 @@ end)
 	end
 
 	utility.newConnection(uis.InputBegan, LPH_NO_VIRTUALIZE(function(input, gpe)
-		if gpe then
-			return end
-			
+		if string.upper(input.KeyCode.Name) == menu.toggle and not uis:GetFocusedTextBox() then
+			if menu.is_open then menu.on_closing:Fire() else menu.on_opening:Fire() end
+			return
+		end
+		if gpe then return end
+
 		local keycode = shortened_characters[input.UserInputType] and input.UserInputType or input.KeyCode
 		if keycode then
-			if string.upper(input.KeyCode.Name) == menu.toggle then
-				if menu.is_open then menu.on_closing:Fire() else menu.on_opening:Fire() end
-				return
-			end
 			local keybinds = menu.keybinds[keycode]
 			if keybinds then
 				for _, info in keybinds do
